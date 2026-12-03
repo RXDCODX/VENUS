@@ -23,6 +23,10 @@ npm run dev
 
 Copy `.env.example` to `.env` and fill required values (Telegram token, Matoi, admin bootstrap).
 
+## Deployment
+
+See [docs/deployment.md](docs/deployment.md) for Docker Compose deployment, manual/bare-metal setup, migrations, reverse proxy/HTTPS, backups, and operational checks.
+
 ## Status
 
 Implementation in progress following the staged plan.

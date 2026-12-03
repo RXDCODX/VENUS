@@ -17,6 +17,8 @@ The initial migration includes Quartz.NET ADO JobStore PostgreSQL schema (v3.14)
 
 ## Docker compose
 
+See [deployment.md](deployment.md) for full deployment steps.
+
 `docker compose -f deploy/docker-compose.yml up --build` brings up migrate/api/postgres/redis/matoi. Pin Matoi image and configure provider credentials for production.
 
 ## Backup / restore
