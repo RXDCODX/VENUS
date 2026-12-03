@@ -3,7 +3,7 @@
 Run the .NET API in development mode.
 #>
 param(
-    [string]$Project = "src/BooruAutoposter.Api/BooruAutoposter.Api.csproj",
+    [string]$Project = "src/Venera.Api/Venera.Api.csproj",
     [string]$Configuration = "Debug",
     [switch]$NoBuild,
     [switch]$Background

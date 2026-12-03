@@ -4,14 +4,14 @@
 
 1. Copy `.env.example` to `.env` and set `TELEGRAM__BOTTOKEN`, `MATOI__*`, and bootstrap admin credentials.
 2. Start infrastructure: `docker compose -f deploy/docker-compose.yml up -d postgres redis` (and `matoi` when configured).
-3. Run API: `dotnet run --project src/BooruAutoposter.Api` (dev uses `EnsureCreated` until migrations are applied explicitly).
+3. Run API: `dotnet run --project src/Venera.Api` (dev uses `EnsureCreated` until migrations are applied explicitly).
 4. Run web: `cd web && npm install && npm run dev` (Vite proxies `/api` to API in dev config).
 
 ## Database migrations
 
-- Add migration: `dotnet ef migrations add <Name> --project src/BooruAutoposter.Infrastructure --startup-project src/BooruAutoposter.Api --output-dir Data/Migrations`
-- Apply: `dotnet ef database update --project src/BooruAutoposter.Infrastructure --startup-project src/BooruAutoposter.Api`
-- Bundle: `dotnet ef migrations bundle --project src/BooruAutoposter.Infrastructure --startup-project src/BooruAutoposter.Api -o efbundle`
+- Add migration: `dotnet ef migrations add <Name> --project src/Venera.Infrastructure --startup-project src/Venera.Api --output-dir Data/Migrations`
+- Apply: `dotnet ef database update --project src/Venera.Infrastructure --startup-project src/Venera.Api`
+- Bundle: `dotnet ef migrations bundle --project src/Venera.Infrastructure --startup-project src/Venera.Api -o efbundle`
 
 The initial migration includes Quartz.NET ADO JobStore PostgreSQL schema (v3.14).
 

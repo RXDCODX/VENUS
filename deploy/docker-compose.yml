@@ -1,4 +1,4 @@
-name: booru-autoposter
+name: venera
 
 services:
   migrate:

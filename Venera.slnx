@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Venera.Api/Venera.Api.csproj" />
+    <Project Path="src/Venera.Application/Venera.Application.csproj" />
+    <Project Path="src/Venera.Common/Venera.Common.csproj" />
+    <Project Path="src/Venera.Domain/Venera.Domain.csproj" />
+    <Project Path="src/Venera.Infrastructure/Venera.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Venera.IntegrationTests/Venera.IntegrationTests.csproj" />
+    <Project Path="tests/Venera.UnitTests/Venera.UnitTests.csproj" />
+  </Folder>
+</Solution>

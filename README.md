@@ -1,4 +1,4 @@
-# Booru Autoposter (Booru → Telegram)
+# Venera (Booru → Telegram)
 
 Service for automated image posting from Booru sites to Telegram channels via [Matoi](https://github.com/sinkaroid/matoi).
 
@@ -13,7 +13,7 @@ Service for automated image posting from Booru sites to Telegram channels via [M
 docker compose -f deploy/docker-compose.yml up -d postgres redis
 
 # 2. API (migrations run on startup in dev)
-dotnet run --project src/BooruAutoposter.Api
+dotnet run --project src/Venera.Api
 
 # 3. Web
 cd web

@@ -1,0 +1,6 @@
+@Venera.Api_HostAddress = http://localhost:5098
+
+GET {{Venera.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

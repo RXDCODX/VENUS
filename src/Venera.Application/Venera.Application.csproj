@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\BooruAutoposter.Domain\BooruAutoposter.Domain.csproj" />
-    <ProjectReference Include="..\BooruAutoposter.Common\BooruAutoposter.Common.csproj" />
+    <ProjectReference Include="..\Venera.Domain\Venera.Domain.csproj" />
+    <ProjectReference Include="..\Venera.Common\Venera.Common.csproj" />
   </ItemGroup>
 
   <ItemGroup>

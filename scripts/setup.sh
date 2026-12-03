@@ -29,7 +29,7 @@ fi
 
 if [ "$SKIP_INSTALL" = false ]; then
   step "Restoring .NET solution"
-  run dotnet restore BooruAutoposter.slnx
+  run dotnet restore Venera.slnx
   step "Installing frontend dependencies"
   (cd web && if [ -f package-lock.json ]; then npm ci; else npm install; fi)
 fi

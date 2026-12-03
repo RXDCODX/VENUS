@@ -2,12 +2,12 @@
 
 ## Project
 
-Booru Autoposter: .NET 10 ASP.NET Core API + React 19/Vite SPA that posts Booru content to Telegram via Matoi. Backend projects live under `src/`; top-level `BooruAutoposter.*` dirs are stale `dotnet new webapi` scaffold (weatherforecast) and are NOT in the solution — ignore them.
+Venera: .NET 10 ASP.NET Core API + React 19/Vite SPA that posts Booru content to Telegram via Matoi. Backend projects live under `src/`; top-level `Venera.*` dirs are stale `dotnet new webapi` scaffold (weatherforecast) and are NOT in the solution — ignore them.
 
 ## Layout
 
-- `src/BooruAutoposter.{Domain,Common,Application,Infrastructure,Api}` — layered backend; `Api` is entrypoint.
-- `tests/BooruAutoposter.{UnitTests,IntegrationTests}` — xunit; currently no test sources.
+- `src/Venera.{Domain,Common,Application,Infrastructure,Api}` — layered backend; `Api` is entrypoint.
+- `tests/Venera.{UnitTests,IntegrationTests}` — xunit; currently no test sources.
 - `web/` — Vite/React frontend. `web/src/api/generated/` is gitignored.
 - `deploy/docker-compose.yml` — postgres, redis, matoi, api, migrate.
 - `scripts/` — dev/ops helpers (`.sh` + `.ps1`), run from repo root; paths resolve automatically.
@@ -15,10 +15,10 @@ Booru Autoposter: .NET 10 ASP.NET Core API + React 19/Vite SPA that posts Booru 
 ## Commands
 
 Backend:
-- Restore: `dotnet restore BooruAutoposter.slnx`
-- Build: `dotnet build BooruAutoposter.slnx` (or `./scripts/build.sh`)
-- Run API: `./scripts/run-api.sh` (loads `.env`; Debug) or `dotnet run --project src/BooruAutoposter.Api`
-- Format: `dotnet format BooruAutoposter.slnx` / `--verify-no-changes` (or `./scripts/lint.sh`)
+- Restore: `dotnet restore Venera.slnx`
+- Build: `dotnet build Venera.slnx` (or `./scripts/build.sh`)
+- Run API: `./scripts/run-api.sh` (loads `.env`; Debug) or `dotnet run --project src/Venera.Api`
+- Format: `dotnet format Venera.slnx` / `--verify-no-changes` (or `./scripts/lint.sh`)
 
 Frontend (in `web/`):
 - Install: `npm ci` (or `npm install`)
@@ -29,12 +29,12 @@ Frontend (in `web/`):
 
 Tests:
 - All: `./scripts/test.sh` (`--unit-only`, `--integration-only`, `--frontend-only`, `--filter <expr>`, `--start-infra`, `--coverage`)
-- Single unit test: `dotnet test tests/BooruAutoposter.UnitTests/BooruAutoposter.UnitTests.csproj --filter "FullyQualifiedName~MyTest"`
+- Single unit test: `dotnet test tests/Venera.UnitTests/Venera.UnitTests.csproj --filter "FullyQualifiedName~MyTest"`
 - Integration tests need Postgres + Redis: `./scripts/test.sh --integration-only --start-infra`, or set `DATABASE__CONNECTIONSTRING=Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter` and `REDIS__CONNECTION=localhost:6379`.
 
 Migrations:
 - Script: `./scripts/migrate.sh --action add --name X` (`update`/`bundle`/`remove`/`script`)
-- Direct: `dotnet ef migrations add X --project src/BooruAutoposter.Infrastructure --startup-project src/BooruAutoposter.Api --output-dir Data/Migrations`; `dotnet ef database update ...`
+- Direct: `dotnet ef migrations add X --project src/Venera.Infrastructure --startup-project src/Venera.Api --output-dir Data/Migrations`; `dotnet ef database update ...`
 - Requires the `dotnet-ef` global tool. `DesignTimeDbContextFactory` reads `DATABASE__CONNECTIONSTRING` or defaults to localhost.
 
 Infra:

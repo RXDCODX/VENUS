@@ -115,20 +115,20 @@
 ```text
 repo/
 ├── src/
-│   ├── BooruAutoposter.Api/            # ASP.NET Core host: контроллеры, middleware,
+│   ├── Venera.Api/            # ASP.NET Core host: контроллеры, middleware,
 │   │                                   # DI-композиция, wwwroot (build SPA), Program.cs
-│   ├── BooruAutoposter.Application/     # сервисы и интерфейсы: конфигурации, публикация,
+│   ├── Venera.Application/     # сервисы и интерфейсы: конфигурации, публикация,
 │   │                                   # discovery, слоты CRON, fallback, rate limit
-│   ├── BooruAutoposter.Domain/         # сущности, enum'ы, переходы статусов, инварианты
-│   ├── BooruAutoposter.Infrastructure/ # EF Core DbContext и миграции, MatoiClient,
+│   ├── Venera.Domain/         # сущности, enum'ы, переходы статусов, инварианты
+│   ├── Venera.Infrastructure/ # EF Core DbContext и миграции, MatoiClient,
 │   │                                   # TelegramClient, media downloader, Quartz setup,
 │   │                                   # Redis, Identity stores
-│   └── BooruAutoposter.Common/         # Result-типы, коды ошибок, IClock, утилиты
+│   └── Venera.Common/         # Result-типы, коды ошибок, IClock, утилиты
 ├── web/                                # React SPA (см. 3.2)
 ├── tests/
-│   ├── BooruAutoposter.UnitTests/
-│   ├── BooruAutoposter.IntegrationTests/   # Testcontainers PG/Redis + WebApplicationFactory
-│   └── BooruAutoposter.E2E/               # опционально, Playwright
+│   ├── Venera.UnitTests/
+│   ├── Venera.IntegrationTests/   # Testcontainers PG/Redis + WebApplicationFactory
+│   └── Venera.E2E/               # опционально, Playwright
 ├── deploy/                             # compose-файлы, backup-скрипты, runbooks
 ├── docs/                               # ADR, инструкции
 └── .github/workflows/                  # CI

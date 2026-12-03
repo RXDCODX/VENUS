@@ -23,12 +23,12 @@ if ($Clean) {
 
 if ($Restore) {
     Write-Step "Restoring .NET solution"
-    Invoke-Checked "dotnet" @("restore", "BooruAutoposter.slnx")
+    Invoke-Checked "dotnet" @("restore", "Venera.slnx")
 }
 
 if ($Backend) {
     Write-Step "Building .NET solution ($Configuration)"
-    Invoke-Checked "dotnet" @("build", "BooruAutoposter.slnx", "-c", $Configuration)
+    Invoke-Checked "dotnet" @("build", "Venera.slnx", "-c", $Configuration)
 }
 
 if ($Frontend) {

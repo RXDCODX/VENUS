@@ -15,8 +15,8 @@ done
 
 if [ "$BACKEND" = true ]; then
   step "Checking .NET formatting"
-  if [ "$FIX" = true ]; then run dotnet format BooruAutoposter.slnx
-  else run dotnet format BooruAutoposter.slnx --verify-no-changes; fi
+  if [ "$FIX" = true ]; then run dotnet format Venera.slnx
+  else run dotnet format Venera.slnx --verify-no-changes; fi
 fi
 
 if [ "$FRONTEND" = true ]; then

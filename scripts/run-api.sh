@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/_common.sh"
 cd_root
 
-PROJECT="src/BooruAutoposter.Api/BooruAutoposter.Api.csproj"
+PROJECT="src/Venera.Api/Venera.Api.csproj"
 CONFIG="Debug"; NOBUILD=false; BG=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -22,8 +22,8 @@ args=(run --project "$PROJECT" -c "$CONFIG")
 
 step "Starting API ($PROJECT)"
 if [ "$BG" = true ]; then
-  nohup dotnet "${args[@]}" >/tmp/booru-api.log 2>&1 &
-  echo "API started in background (PID $!); logs /tmp/booru-api.log"
+  nohup dotnet "${args[@]}" >/tmp/venera-api.log 2>&1 &
+  echo "API started in background (PID $!); logs /tmp/venera-api.log"
 else
   exec dotnet "${args[@]}"
 fi

@@ -21,11 +21,11 @@ if [ "$CLEAN" = true ]; then
   rm -rf web/dist
 fi
 
-[ "$RESTORE" = true ] && run dotnet restore BooruAutoposter.slnx
+[ "$RESTORE" = true ] && run dotnet restore Venera.slnx
 
 if [ "$BACKEND" = true ]; then
   step "Building .NET solution ($CONFIG)"
-  run dotnet build BooruAutoposter.slnx -c "$CONFIG"
+  run dotnet build Venera.slnx -c "$CONFIG"
 fi
 
 if [ "$FRONTEND" = true ]; then

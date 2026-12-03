@@ -20,9 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\BooruAutoposter.Application\BooruAutoposter.Application.csproj" />
-    <ProjectReference Include="..\BooruAutoposter.Infrastructure\BooruAutoposter.Infrastructure.csproj" />
-    <ProjectReference Include="..\BooruAutoposter.Common\BooruAutoposter.Common.csproj" />
+    <ProjectReference Include="..\Venera.Application\Venera.Application.csproj" />
+    <ProjectReference Include="..\Venera.Infrastructure\Venera.Infrastructure.csproj" />
+    <ProjectReference Include="..\Venera.Common\Venera.Common.csproj" />
   </ItemGroup>
 
 </Project>

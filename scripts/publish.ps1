@@ -22,7 +22,7 @@ New-Item -ItemType Directory -Path $outRoot | Out-Null
 if ($Backend) {
     Write-Step "Publishing API ($Configuration)"
     $apiOut = Join-Path $outRoot "api"
-    Invoke-Checked "dotnet" @("publish", "src/BooruAutoposter.Api/BooruAutoposter.Api.csproj", "-c", $Configuration, "-o", $apiOut, "/p:UseAppHost=false")
+    Invoke-Checked "dotnet" @("publish", "src/Venera.Api/Venera.Api.csproj", "-c", $Configuration, "-o", $apiOut, "/p:UseAppHost=false")
 }
 
 if ($Frontend) {
@@ -40,9 +40,9 @@ if ($Frontend) {
 
 if ($Docker) {
     Assert-Command "docker"
-    Write-Step "Building Docker image booru-autoposter:$Tag"
-    Invoke-Checked "docker" @("build", "-t", "booru-autoposter:$Tag", ".")
+    Write-Step "Building Docker image venera:$Tag"
+    Invoke-Checked "docker" @("build", "-t", "venera:$Tag", ".")
 }
 
 Write-Ok "Published to $outRoot"
-if ($Docker) { Write-Ok "Docker image booru-autoposter:$Tag built" }
+if ($Docker) { Write-Ok "Docker image venera:$Tag built" }
