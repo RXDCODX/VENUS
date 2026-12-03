@@ -1,0 +1,48 @@
+# Build
+**/bin/
+**/obj/
+**/out/
+**/publish/
+*.user
+*.suo
+*.cache
+*.log
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.DotSettings.user
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+**/appsettings.Development.Secrets.json
+
+# Node / web
+web/node_modules/
+web/dist/
+web/.vite/
+web/coverage/
+web/src/api/generated/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Docker / temp
+deploy/**/.env
+*.pid
+*.swp
+/tmp/
+
+# Test results
+TestResults/
+coverage/
+*.trx
+
+# EF bundles
+*.efbundle

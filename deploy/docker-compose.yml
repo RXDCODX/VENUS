@@ -1,0 +1,80 @@
+name: booru-autoposter
+
+services:
+  migrate:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: migrate
+    environment:
+      DATABASE__CONNECTIONSTRING: Host=postgres;Database=${POSTGRES_DB:-autoposter};Username=${POSTGRES_USER:-autoposter};Password=${POSTGRES_PASSWORD:-change_me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: final
+    env_file:
+      - ../.env
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      DATABASE__CONNECTIONSTRING: Host=postgres;Database=${POSTGRES_DB:-autoposter};Username=${POSTGRES_USER:-autoposter};Password=${POSTGRES_PASSWORD:-change_me}
+      REDIS__CONNECTION: redis:6379
+      MATOI__BASEURL: http://matoi:3000
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      # migrate:
+      #   condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health/live"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-autoposter}
+      POSTGRES_USER: ${POSTGRES_USER:-autoposter}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-autoposter} -d ${POSTGRES_DB:-autoposter}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "no"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  matoi:
+    image: ghcr.io/sinkaroid/matoi:latest
+    environment:
+      MATOI_PORT: 3000
+      MATOI_REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    # Note: pin to a specific version in production; configure provider credentials as needed.
+
+volumes:
+  postgres_data:
+  redis_data:

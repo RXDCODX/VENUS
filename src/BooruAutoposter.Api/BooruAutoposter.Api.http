@@ -1,0 +1,6 @@
+@BooruAutoposter.Api_HostAddress = http://localhost:5098
+
+GET {{BooruAutoposter.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
