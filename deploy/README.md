@@ -31,17 +31,28 @@ All script commands in this guide assume the repository root as the working dire
 
 | Service | Image | Role | Published port |
 |---|---|---|---|
-| `api` | `${VENUS_IMAGE}` (target `final`) | ASP.NET Core API + built SPA, Quartz scheduler, health endpoints | `API_PORT` (default `8080`) |
-| `migrate` | same image (target `migrate`) | one-shot: applies EF Core migrations + bootstrap admin, then exits 0 | none |
+| `api` | `${VENUS_IMAGE}` (built `final` target) | ASP.NET Core API + built SPA, Quartz scheduler, health endpoints | `API_PORT` (default `8080`) |
+| `migrate` | same image | one-shot: applies EF Core migrations + bootstrap admin, then exits 0 | none |
 | `postgres` | `postgres:17-alpine` | primary data store | none (internal only) |
 | `redis` | `redis:7-alpine` | Quartz coordination / cache | none (internal only) |
 | `matoi` | `ghcr.io/sinkaroid/matoi:${MATOI_TAG:-latest}` | Booru provider gateway used for uploads | none (internal only) |
 
+### How migrations actually run
+
 `api` waits for `migrate` to complete successfully (`depends_on: condition:
-service_completed_successfully`), so a fresh database is migrated before the app starts
-serving. The `migrate` container runs the same image as `api` with
-`APP__AutoMigrate=true`; the image ships a small gate (`/usr/local/bin/venus-migrate`)
-that starts the app, waits until startup initialization has finished, stops it and exits 0.
+service_completed_successfully`), so a fresh database is migrated before the app serves
+traffic. The one-shot behaviour is **not** the `migrate` build target — it comes from the
+compose override `entrypoint: ["/usr/local/bin/venus-migrate"]`, which the image ships in
+the shared runtime stage. That gate boots the normal entrypoint, waits for `/health/live`
+(startup initialization — migrations, Quartz schema, bootstrap admin — runs *before*
+Kestrel starts listening), then stops the app and exits 0; a non-zero exit means startup
+failed and `api` is deliberately not started.
+
+- `MIGRATE_TIMEOUT_SECONDS` (default `180`) bounds that wait — raise it for very slow disks
+  or a huge migration backlog.
+- `api` would also migrate on its own: `appsettings.json` sets `APP:AutoMigrate=true`. Keep
+  the ordering anyway so only one container migrates at a time, and never set
+  `APP__AutoMigrate` in `.env` (see "Configuration reference").
 
 State lives in the named volumes `venus_postgres_data` and `venus_redis_data` (compose
 project name `venus`); removing containers does not remove data.
@@ -70,6 +81,8 @@ cp .env.example .env
 # edit .env and set the values marked [REQUIRED]:
 #   TELEGRAM__BOTTOKEN, MATOI__APIKEY, POSTGRES_PASSWORD,
 #   DATABASE__CONNECTIONSTRING (same password), ADMIN_BOOTSTRAP_PASSWORD
+# ADMIN_BOOTSTRAP_PASSWORD needs >= 8 characters and at least one digit
+# (the app rejects anything else on first start).
 ${EDITOR:-vi} .env
 
 chmod +x deploy/*.sh          # only needed if the executable bit was lost (zip download)
@@ -145,13 +158,13 @@ from source (`./deploy/install.sh --local`).
 | Source | Tags produced | Use for |
 |---|---|---|
 | release `vX.Y.Z` | `X.Y.Z`, `X.Y`, `X`, `sha-<sha7>`, `latest` | production — pin `X.Y.Z` |
-| pull request #N | `pr-N`, `pr-N-<sha7>` | testing a PR — unstable, may be overwritten |
-| release `vX.Y.Z` (non-stable pre-release) | `X.Y.Z`, `X.Y`, `X`, `sha-<sha7>` | staging; no `latest` |
+| pre-release `vX.Y.Z-rc.1` | `X.Y.Z-rc.1`, `sha-<sha7>` only | staging; no `latest`, and no `X`/`X.Y` (those stay on the last stable release) |
+| pull request #N | `pr-N`, `pr-N-<sha7>` | testing a PR — unstable, overwritten on every push |
 
 - `latest` is moved only by stable releases. It is convenient, but not reproducible —
   pin a version or a digest in production.
-- `X.Y` and `X` are floating aliases for the newest patch of a series. `sha-<sha7>` pins
-  the exact commit.
+- `X.Y` and `X` are floating aliases for the newest stable patch of a series; `sha-<sha7>`
+  pins the exact commit.
 - Digest form (what you want for an auditable deployment):
 
   ```bash
@@ -160,7 +173,16 @@ from source (`./deploy/install.sh --local`).
   # ghcr.io/rxdcodx/venus@sha256:...
   ```
 
-  then use `VENUS_IMAGE=ghcr.io/rxdcodx/venus@sha256:...` in `.env`.
+  then deploy the digest itself (both scripts accept a full reference via `--image`, so the
+  rollback command keeps working):
+
+  ```bash
+  ./deploy/install.sh --image 'ghcr.io/rxdcodx/venus@sha256:<digest>'
+  ./deploy/update.sh  --image 'ghcr.io/rxdcodx/venus@sha256:<digest>'
+  ```
+
+  `--tag <tag>` is only for tag names (validated against `[A-Za-z0-9._-]+`); `--image`
+  writes whatever reference you give verbatim into `VENUS_IMAGE`.
 
 ### Testing a pull request build
 
@@ -169,33 +191,37 @@ from source (`./deploy/install.sh --local`).
 ./deploy/install.sh --tag pr-42-abc1234      # exact commit of PR #42
 ```
 
-PR images are throwaway: they can be overwritten or deleted when the PR closes. Never point
-a production instance at a `pr-*` tag — use a separate host or a separate compose project
-for the test, and go back with `./deploy/update.sh --tag <release>` afterwards.
+PR images are unversioned: `pr-N` is overwritten on every push to the pull request, and
+neither tag is deleted automatically — they stay in the registry until someone removes
+them manually. Never point a production instance at a `pr-*` tag — use a separate host or a
+separate compose project for the test, and go back with `./deploy/update.sh --tag <release>`
+afterwards.
 
 ## Updating and rolling back
 
 ```bash
-./deploy/update.sh --tag 1.2.4     # update (default tag: latest)
-./deploy/update.sh --tag 1.2.3     # roll back the image
+./deploy/update.sh --tag 1.2.4        # update to a release tag (default tag: latest)
+./deploy/update.sh --image 'ghcr.io/rxdcodx/venus@sha256:<digest>'   # pin a digest
+./deploy/update.sh --tag 1.2.3        # roll the image back to a previous tag
 ./deploy/update.sh --tag 1.2.4 --no-backup   # skip the pre-update dump
 ```
 
 `update.sh`:
 
 1. prints the image it is replacing and dumps PostgreSQL to `backups/venus-<timestamp>.dump`
-   (`pg_dump -Fc`, executed inside the `postgres` container — no host tooling needed);
-2. writes `VENUS_IMAGE=ghcr.io/rxdcodx/venus:<tag>` into `.env`;
+   (`pg_dump -Fc`, executed inside the `postgres` container — no host tooling needed; if the
+   container is down it falls back to `scripts/backup.sh --local`);
+2. writes the full image reference into `VENUS_IMAGE` in `.env`;
 3. `docker pull` + `docker compose up -d --no-build` (the `migrate` service runs first);
 4. waits up to 180 s for `/health/live`;
 5. on success appends `<time> <old> -> <new> OK` to `backups/deploy-history.log` and prints
    the rollback command; on failure prints the same rollback command and exits non-zero.
 
-`--wait <seconds>` changes the health timeout. Rollback restores `.env` and redeploys the
-previous tag:
+`--wait <seconds>` changes the health timeout. Every rollback hint is printed as the full
+previous reference, so digest deployments roll back correctly too:
 
 ```bash
-./deploy/update.sh --tag 1.2.3 --no-backup
+./deploy/update.sh --image 'ghcr.io/rxdcodx/venus@sha256:<previous-digest>' --no-backup
 ```
 
 > EF Core migrations are forward-only. Rolling the image back does **not** revert the
@@ -337,7 +363,8 @@ marked **[REQUIRED]** must be changed for production; `install.sh` refuses to st
 | `MATOI__APIKEY` | **[REQUIRED]** Matoi API key | empty |
 | `MATOI_TAG` | Matoi container tag — pin it in production | `latest` |
 | `ADMIN_BOOTSTRAP_USERNAME` | first admin username (used only when the user table is empty) | `admin` |
-| `ADMIN_BOOTSTRAP_PASSWORD` | **[REQUIRED]** first admin password; production start fails without it | `change_me_first_run` |
+| `ADMIN_BOOTSTRAP_PASSWORD` | **[REQUIRED]** first admin password. Policy (see `DependencyInjection.cs`): at least **8 characters** and at least **one digit**; no uppercase/non-alphanumeric requirement. A value that breaks the policy makes the first start fail — see Troubleshooting | `Change_me_first_run1` |
+| `MIGRATE_TIMEOUT_SECONDS` | how long the `migrate` gate waits for startup before failing; raise for slow disks / long migrations | `180` |
 | `APP__INSTANCE_ID` | stable instance id for clustered setups | empty |
 | `APP__DEFAULTTIMEZONE` | timezone for schedule evaluation | `Asia/Almaty` |
 | `MEDIA__TEMPDIR` | scratch directory for downloaded media | `/tmp/autoposter` |
@@ -347,6 +374,12 @@ marked **[REQUIRED]** must be changed for production; `install.sh` refuses to st
 
 `ASPNETCORE_ENVIRONMENT` is not set, so containers run as **Production** — that is why the
 bootstrap admin password is mandatory.
+
+Do **not** put `APP__AutoMigrate` in `.env`: compose sets `APP__AutoMigrate=true` for the
+`migrate` service only, and a value in `.env` also reaches `api` (through
+`env_file: ../.env`), which would make every API replica race to migrate on start. The API
+already migrates by default via `appsettings.json` (`APP:AutoMigrate=true`); the compose
+ordering keeps that to one container at a time.
 
 ## Troubleshooting
 
@@ -363,15 +396,46 @@ docker compose --env-file .env -f deploy/docker-compose.yml config
 `change_me`. Fill them and re-run. This is deliberate: a stack started with the template
 secrets is a stack anyone can log into.
 
+**`migrate` exits 134 with `InvalidOperationException: Failed to create bootstrap admin:
+Passwords must have at least one digit ('0'-'9')`.** `ADMIN_BOOTSTRAP_PASSWORD` does not
+satisfy the Identity policy configured in `src/VENUS.Infrastructure/DependencyInjection.cs`
+(minimum 8 characters, at least one digit). The bootstrap runs on every start when the user
+table is empty, so the first deploy dies immediately. Set a compliant value in `.env` (for
+example `Your_own_passw0rd`) and start again:
+
+```bash
+# .env
+ADMIN_BOOTSTRAP_PASSWORD=Your_own_passw0rd
+```
+
+```bash
+docker compose --env-file .env -f deploy/docker-compose.yml up -d --no-build
+```
+
+`install.sh` warns (does not block) when this value looks like it would be rejected, so a
+re-run against an already-seeded database is never blocked.
+
 **Windows checkout: `exec /usr/local/bin/venus-migrate: no such file or directory`, or
 `bash: $'\r': command not found` from `./deploy/*.sh`.** The scripts were checked out with
-CRLF endings, which breaks the shebang inside the image and in Git Bash. The repository now
-ships a `.gitattributes` (`* text=auto eol=lf`) that forces LF for scripts/workflows/markdown
-on every checkout, and the `Dockerfile` strips CR from the migrate gate before use — so a
-fresh clone is fine. For an existing clone, re-checkout the affected files or re-clone with
+CRLF endings, which breaks the shebang inside the image and in Git Bash. Two independent
+defences are in place: the repository ships `.gitattributes` (`* text=auto eol=lf`), so every
+*new* checkout writes LF for scripts/workflows/markdown, and the `Dockerfile` strips CR from
+the migrate gate before use, so an image built from an already-CRLF checkout still runs.
+For an existing clone, re-checkout the affected files or re-clone with
 `git config core.autocrlf input` (recommended on Windows; `true` converts LF→CRLF on
-checkout). Verify with `git ls-files --eol deploy/docker/migrate-entrypoint.sh`, which must
-report `i/lf w/lf`.
+checkout).
+
+Check the *index* side, which is what other clones and CI get:
+
+```bash
+git ls-files --eol deploy/docker/migrate-entrypoint.sh
+# i/lf    w/lf ...   on a fresh clone
+# i/lf    w/crlf ...  in an existing Windows checkout: the repo is fine, the working copy
+#                     only fixes itself on re-checkout (`git checkout -- .`)
+```
+
+The `sed` normalization in the `Dockerfile` is deliberate defence in depth, not a workaround
+for a dirty repo.
 
 **`api` is unhealthy / keeps restarting.** Check the migration result first:
 
@@ -382,8 +446,11 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs --tail 100 api
 ```
 
 Typical causes: wrong `DATABASE__CONNECTIONSTRING` (password mismatch with
-`POSTGRES_PASSWORD`), `ADMIN_BOOTSTRAP_PASSWORD` unset in Production, or the database still
-migrating (wait, then `./deploy/status.sh`).
+`POSTGRES_PASSWORD`), a `ADMIN_BOOTSTRAP_PASSWORD` that violates the password policy (see
+above), or the database still migrating (wait, then `./deploy/status.sh`).
+
+The container runs as the unprivileged `APP_UID` (1654) from the ASP.NET base image; if you
+mount volumes into `/app` or replace `MEDIA__TEMPDIR`, make sure UID 1654 can write there.
 
 **`migrate` exited non-zero.** It fails on any startup error (bad connection string,
 missing bootstrap admin credentials, unreachable postgres, timeout after 180 s — raise
@@ -461,3 +528,5 @@ that nginx forwards `X-Forwarded-Proto`.
 - [ ] Watch `./deploy/status.sh` from monitoring; investigate unhealthy containers instead
       of restarting blindly.
 - [ ] Apply image updates regularly and read release notes: migrations are forward-only.
+- [ ] Keep the container non-root (it ships as `APP_UID` 1654). If you add bind mounts, give
+      that UID write access instead of running the image as root.

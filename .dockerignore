@@ -29,6 +29,10 @@ web/.vite
 web/coverage
 web/src/api/generated
 
+# Local artifacts that must never become build context
+backups
+*.zip
+
 # Docs, helper scripts and planning notes are not needed inside the image
 docs
 scripts

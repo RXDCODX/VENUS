@@ -51,6 +51,10 @@ COPY deploy/docker/migrate-entrypoint.sh /usr/local/bin/venus-migrate
 # "#!/bin/sh\r" and the kernel refuses to exec the entrypoint.
 RUN sed -i 's/\r$//' /usr/local/bin/venus-migrate && chmod +x /usr/local/bin/venus-migrate
 ENTRYPOINT ["dotnet", "VENUS.Api.dll"]
+# Run as the unprivileged user shipped with the aspnet image (APP_UID=1654). Nothing in the
+# image needs root: Kestrel binds 8080 (>1024), /tmp/autoposter lives under /tmp, and the
+# published files are read-only. `migrate` and `final` inherit this USER.
+USER $APP_UID
 
 # --- Migration target ---
 # Applied by the compose `migrate` service (and any one-shot job): the app applies EF Core
