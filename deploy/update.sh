@@ -116,13 +116,26 @@ backup_database() {
     fi
   elif [ -f "$REPO_ROOT/scripts/backup.sh" ] && command -v pg_dump >/dev/null 2>&1; then
     step "postgres container is not running - delegating to scripts/backup.sh --local"
-    local db user
+    local db user password
     db="$(get_env_var POSTGRES_DB)"; user="$(get_env_var POSTGRES_USER)"
     db="${db:-autoposter}"; user="${user:-autoposter}"
+    password="$(get_env_var POSTGRES_PASSWORD)"
     # scripts/backup.sh is flag-only (--output/--database/--user/--local) and may not carry
     # the executable bit in every checkout, so run it through bash with an explicit output.
-    if ! bash "$REPO_ROOT/scripts/backup.sh" \
-        --output "$file" --database "$db" --user "$user" --local; then
+    # PGPASSWORD is supplied as a one-shot environment assignment: it is never part of the
+    # argv, never exported into this shell and never printed. xtrace is suspended across the
+    # assignment so a caller running this script with `set -x` cannot echo the secret.
+    local xtrace_was_on=false backup_status=0
+    case "$-" in *x*) xtrace_was_on=true; set +x ;; esac
+    if [ -n "$password" ]; then
+      PGPASSWORD="$password" bash "$REPO_ROOT/scripts/backup.sh" \
+        --output "$file" --database "$db" --user "$user" --local || backup_status=$?
+    else
+      bash "$REPO_ROOT/scripts/backup.sh" \
+        --output "$file" --database "$db" --user "$user" --local || backup_status=$?
+    fi
+    if [ "$xtrace_was_on" = true ]; then set -x; fi
+    if [ "$backup_status" -ne 0 ]; then
       rm -f "$file"
       err "scripts/backup.sh --local failed - aborting the update (use --no-backup to override)"
       exit 1
@@ -163,17 +176,27 @@ wait_for_health() {
 }
 
 TAG=""
+TAG_SEEN=false
 IMAGE_ARG=""
+IMAGE_SEEN=false
 DO_BACKUP=true
 WAIT_SECONDS="$DEFAULT_WAIT"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --help|-h) usage; exit 0 ;;
-    --tag) TAG="${2:-}"; shift 2 ;;
-    --tag=*) TAG="${1#*=}"; shift ;;
-    --image) IMAGE_ARG="${2:-}"; shift 2 ;;
-    --image=*) IMAGE_ARG="${1#*=}"; shift ;;
+    --tag)
+      TAG=""
+      if [ "$#" -ge 2 ]; then TAG="$2"; shift 2; else shift; fi
+      TAG_SEEN=true
+      ;;
+    --tag=*) TAG="${1#*=}"; TAG_SEEN=true; shift ;;
+    --image)
+      IMAGE_ARG=""
+      if [ "$#" -ge 2 ]; then IMAGE_ARG="$2"; shift 2; else shift; fi
+      IMAGE_SEEN=true
+      ;;
+    --image=*) IMAGE_ARG="${1#*=}"; IMAGE_SEEN=true; shift ;;
     --no-backup) DO_BACKUP=false; shift ;;
     --wait) WAIT_SECONDS="${2:-}"; shift 2 ;;
     --wait=*) WAIT_SECONDS="${1#*=}"; shift ;;
@@ -184,6 +207,18 @@ done
 case "$WAIT_SECONDS" in
   ''|*[!0-9]*) err "--wait expects a whole number of seconds"; exit 1 ;;
 esac
+
+# An explicitly empty value must never fall through to the default `latest` tag.
+if [ "$TAG_SEEN" = true ] && [ -z "$TAG" ]; then
+  err "--tag was given an empty value"
+  echo "  Refusing to fall back to '${DEFAULT_TAG}'. Pass --tag <tag>, --image <ref>, or no flag at all."
+  exit 1
+fi
+if [ "$IMAGE_SEEN" = true ] && [ -z "$IMAGE_ARG" ]; then
+  err "--image was given an empty value"
+  echo "  Pass a full image reference (e.g. ghcr.io/rxdcodx/venus@sha256:...), or no flag at all."
+  exit 1
+fi
 
 if [ -n "$TAG" ] && [ -n "$IMAGE_ARG" ]; then
   err "--tag and --image are mutually exclusive"
@@ -204,8 +239,9 @@ if [ -n "$IMAGE_ARG" ]; then
   esac
 fi
 
-# Default target is the `latest` tag; an explicit --image bypasses tag expansion entirely.
-if [ -z "$TAG" ] && [ -z "$IMAGE_ARG" ]; then
+# Default target is the `latest` tag, but only when neither flag was passed at all;
+# an explicitly empty value is rejected above instead of silently becoming `latest`.
+if [ "$TAG_SEEN" = false ] && [ "$IMAGE_SEEN" = false ]; then
   TAG="$DEFAULT_TAG"
 fi
 
