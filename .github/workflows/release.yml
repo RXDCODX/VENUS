@@ -64,6 +64,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Publishing uses docker/login-action, never git credentials.
+          persist-credentials: false
 
       - name: Resolve version
         id: version
@@ -151,6 +154,12 @@ jobs:
           push: ${{ steps.version.outputs.push == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Wire the Dockerfile ARG VERSION/VCS_REF/BUILD_DATE so the image OCI
+          # labels carry the real release version, commit and build timestamp.
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            VCS_REF=${{ github.sha }}
+            BUILD_DATE=${{ steps.version.outputs.build_date }}
           cache-from: type=gha,scope=release
           cache-to: type=gha,scope=release,mode=max
           provenance: mode=max
