@@ -1,0 +1,119 @@
+# Publishes a container image to the public GitHub Container Registry for pull
+# requests opened from branches of THIS repository (fork PRs are skipped, not
+# failed). Single image for both compose services (api and migrate): the
+# Dockerfile `final` target. Tagging: pr-<number> and pr-<number>-<sha7>.
+#
+# Required repository settings:
+#   - Settings -> Actions -> General -> Workflow permissions: "Read and write
+#     permissions". This workflow declares an explicit `permissions:` block
+#     (contents: read, packages: write, pull-requests: write), so that block - not
+#     the repository default - decides the token scope.
+#   - After the first image push, make the package public:
+#     Packages -> venus -> Package settings -> Change visibility -> Public.
+#     (Public = anonymous `docker pull ghcr.io/rxdcodx/venus:pr-42` works.)
+name: Publish PR Image
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  packages: write
+  pull-requests: write
+
+concurrency:
+  group: pr-image-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/rxdcodx/venus
+
+jobs:
+  publish:
+    name: Publish pr-${{ github.event.pull_request.number }}
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - name: Checkout pull request head
+        uses: actions/checkout@v4
+        with:
+          # Build the PR head commit (same commit the tags describe) instead of the
+          # synthetic merge commit. Only same-repo PRs reach this job.
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Resolve short SHA
+        id: sha
+        run: echo "short=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          # type=ref,event=pr -> pr-<number>
+          # type=raw -> pr-<number>-<sha7>; the short SHA comes from the checked out
+          # commit, so it always matches the image contents. (type=sha would use
+          # github.sha, which on pull_request is the merge commit, not the head.)
+          tags: |
+            type=ref,event=pr
+            type=raw,value=pr-${{ github.event.pull_request.number }}-${{ steps.sha.outputs.short }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: final
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=pr
+          cache-to: type=gha,scope=pr,mode=max
+
+      - name: Summary
+        env:
+          TAG_LIST: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "## PR #${{ github.event.pull_request.number }} image"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Image | \`${IMAGE}\` |"
+            echo "| Digest | \`${DIGEST}\` |"
+            echo "| Commit | \`${{ github.event.pull_request.head.sha }}\` |"
+            echo "| Platform | \`linux/amd64\` |"
+            echo ""
+            echo "Tags:"
+            echo ""
+            while IFS= read -r tag; do
+              [ -n "$tag" ] && echo "- \`${tag}\`"
+            done <<< "${TAG_LIST}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment image tags on the pull request
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          TAG_LIST: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          tags="$(printf '%s\n' "${TAG_LIST}" | sed '/^$/d' | paste -sd ',' - | sed 's/,/, /g')"
+          gh pr comment "${PR_NUMBER}" --body "Container image published from ${{ github.event.pull_request.head.sha }}
+
+          Tags: \`${tags}\`
+          Digest: \`${DIGEST}\`"

@@ -1,9 +1,36 @@
+# Continuous integration: restores, builds, tests and smoke-builds both container
+# image targets (final + migrate). Publishing to GHCR lives in publish-pr.yml
+# (pull requests) and release.yml (version tags), which reuse this workflow.
+#
+# This workflow is also the release gate: release.yml calls it with
+# `uses: ./.github/workflows/ci.yml`. Inside a reused workflow the `github`
+# context (event_name, ref, sha) belongs to the CALLER's event, which is why the
+# docker smoke job below ignores tag pushes.
+#
+# Required repository settings:
+#   - Settings -> Actions -> General -> Workflow permissions: "Read and write
+#     permissions". This file declares an explicit top-level `permissions:` block
+#     (contents: read), so the CI token is limited by that block and NOT by the
+#     repository default. The "Read and write" default is still recommended: the
+#     publishing workflows (publish-pr.yml, release.yml) rely on their own
+#     `permissions:` blocks, and a stricter repository default would otherwise
+#     silently cap `packages: write` if one of those blocks were ever removed.
+#   - After the first image push, make the package public:
+#     Packages -> venus -> Package settings -> Change visibility -> Public.
 name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [master, main]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -78,8 +105,29 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
-    if: github.event_name == 'push'
+    # Smoke build only: fork/PR images are published by publish-pr.yml, releases by
+    # release.yml. Never re-run when this workflow is reused as the release gate on
+    # a tag push (github.event_name is the caller's event there).
+    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
     steps:
       - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build -t venus:${{ github.sha }} .
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build API image (target final)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: final
+          push: false
+          tags: venus:smoke-${{ github.sha }}
+          cache-from: type=gha,scope=ci
+          cache-to: type=gha,scope=ci,mode=max
+      - name: Build migration image (target migrate)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrate
+          push: false
+          tags: venus:migrate-smoke-${{ github.sha }}
+          cache-from: type=gha,scope=ci-migrate
+          cache-to: type=gha,scope=ci-migrate,mode=max
