@@ -51,7 +51,7 @@ services:
       REDIS__CONNECTION: redis:6379
       MATOI__BASEURL: http://matoi:3000
     ports:
-      - "8080:8080"
+      - "${API_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy

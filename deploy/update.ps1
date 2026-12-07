@@ -28,6 +28,7 @@ $RepoRoot = Split-Path -Parent $ScriptDir
 $ComposeFile = Join-Path $ScriptDir 'docker-compose.yml'
 $EnvFile = Join-Path $RepoRoot '.env'
 $RegistryImage = 'ghcr.io/rxdcodx/venus'
+$ApiPort = 8080
 $HealthUrl = 'http://localhost:8080/health/live'
 $BackupDir = if ($env:VENUS_BACKUP_DIR) { $env:VENUS_BACKUP_DIR } else { Join-Path $RepoRoot 'backups' }
 $HistoryFile = Join-Path $BackupDir 'deploy-history.log'
@@ -94,6 +95,17 @@ function Get-TagOf {
   $index = $Image.LastIndexOf(':')
   if ($index -lt 0) { return $Image }
   return $Image.Substring($index + 1)
+}
+
+function Resolve-ApiPort {
+  $port = Get-EnvVar 'API_PORT'
+  if ([string]::IsNullOrWhiteSpace($port) -or $port -notmatch '^\d+$') {
+    $script:ApiPort = 8080
+  }
+  else {
+    $script:ApiPort = [int]$port
+  }
+  $script:HealthUrl = "http://localhost:${script:ApiPort}/health/live"
 }
 
 function Test-RegistryImage {
@@ -210,6 +222,8 @@ if (-not (Test-Path -LiteralPath $EnvFile)) {
 }
 
 $compose = @('compose', '--env-file', $EnvFile, '-f', $ComposeFile)
+
+Resolve-ApiPort
 
 $previousImage = Get-EnvVar 'VENUS_IMAGE'
 if ([string]::IsNullOrWhiteSpace($previousImage)) { $previousImage = 'venus:local' }

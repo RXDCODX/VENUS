@@ -1,0 +1,14 @@
+# Line endings for every checkout, independent of the host's core.autocrlf.
+# Keep in sync with .editorconfig: only .NET project files use CRLF.
+* text=auto eol=lf
+*.cs    text eol=crlf
+*.csproj text eol=crlf
+*.slnx  text eol=crlf
+*.props text eol=crlf
+*.targets text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary
+*.gif binary
+*.woff binary
+*.woff2 binary

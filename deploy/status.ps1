@@ -14,7 +14,7 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$BaseUrl = 'http://localhost:8080',
+  [string]$BaseUrl = '',
   [switch]$Help
 )
 
@@ -35,7 +35,7 @@ function Show-Usage {
 Usage: ./deploy/status.ps1 [options]
 
 Options:
-  -BaseUrl <url>   Base URL for the health probes (default http://localhost:8080).
+  -BaseUrl <url>   Base URL for the health probes (default http://localhost:<API_PORT from .env>).
   -Help            Show this help and exit.
 
 Exit code 0 = every service is up/healthy and both health endpoints answer 200.
@@ -86,6 +86,12 @@ if ($LASTEXITCODE -ne 0) {
 
 $compose = @('compose', '--env-file', $EnvFile, '-f', $ComposeFile)
 $problems = 0
+
+if ([string]::IsNullOrWhiteSpace($BaseUrl)) {
+  $apiPort = Get-EnvVar 'API_PORT'
+  if ([string]::IsNullOrWhiteSpace($apiPort) -or $apiPort -notmatch '^\d+$') { $apiPort = '8080' }
+  $BaseUrl = "http://localhost:$apiPort"
+}
 
 Write-Step 'docker compose ps'
 & docker @compose ps

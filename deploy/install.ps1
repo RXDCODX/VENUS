@@ -31,6 +31,7 @@ $ComposeFile = Join-Path $ScriptDir 'docker-compose.yml'
 $EnvFile = Join-Path $RepoRoot '.env'
 $EnvExample = Join-Path $RepoRoot '.env.example'
 $RegistryImage = 'ghcr.io/rxdcodx/venus'
+$ApiPort = 8080
 $HealthUrl = 'http://localhost:8080/health/live'
 
 function Write-Step { param([string]$Message) Write-Host "==> $Message" -ForegroundColor Cyan }
@@ -53,6 +54,7 @@ Options:
   -Help         Show this help and exit.
 
 Compose file: deploy/docker-compose.yml   Env file: .env (repo root)
+Health probe: http://localhost:<API_PORT from .env>/health/live
 '@ | Write-Host
 }
 
@@ -108,6 +110,17 @@ function Enable-EnvFile {
   Write-Step 'Creating .env from .env.example'
   Copy-Item -LiteralPath $EnvExample -Destination $EnvFile
   Write-Warn "Created $EnvFile - fill in the values marked [REQUIRED], then re-run this script."
+}
+
+function Resolve-ApiPort {
+  $port = Get-EnvVar 'API_PORT'
+  if ([string]::IsNullOrWhiteSpace($port) -or $port -notmatch '^\d+$') {
+    $script:ApiPort = 8080
+  }
+  else {
+    $script:ApiPort = [int]$port
+  }
+  $script:HealthUrl = "http://localhost:${script:ApiPort}/health/live"
 }
 
 function Assert-NoPlaceholders {
@@ -192,6 +205,7 @@ Assert-Docker
 
 Write-Step "Preparing $EnvFile"
 Enable-EnvFile
+Resolve-ApiPort
 
 if (-not [string]::IsNullOrWhiteSpace($Tag)) {
   Write-Step "Selecting image ${RegistryImage}:${Tag}"
@@ -255,7 +269,7 @@ if (-not (Wait-ForHealth -LimitSeconds $Wait)) {
 
 Write-Host ''
 Write-Ok "VENUS is running with image $image"
-Write-Host "  Open:     http://localhost:8080  (replace localhost with this machine's host name/IP)"
+Write-Host "  Open:     http://localhost:$ApiPort  (replace localhost with this machine's host name/IP)"
 Write-Host "  Login:    $(Get-EnvVar 'ADMIN_BOOTSTRAP_USERNAME') - password from ADMIN_BOOTSTRAP_PASSWORD in .env"
 Write-Host "  Status:   ./deploy/status.ps1"
 Write-Host "  Logs:     docker compose --env-file .env -f deploy/docker-compose.yml logs -f api"

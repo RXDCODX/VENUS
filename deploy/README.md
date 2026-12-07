@@ -16,7 +16,7 @@ All script commands in this guide assume the repository root as the working dire
 ## What gets deployed
 
 ```
-                    :8080 (the only published port)
+                    :${API_PORT:-8080} -> 8080 (the only published port)
                             |
   browser / proxy  -----> [ api ]  .NET 10 ASP.NET Core + React SPA in wwwroot
                             |  \__ /health/live, /health/ready
@@ -31,7 +31,7 @@ All script commands in this guide assume the repository root as the working dire
 
 | Service | Image | Role | Published port |
 |---|---|---|---|
-| `api` | `${VENUS_IMAGE}` (target `final`) | ASP.NET Core API + built SPA, Quartz scheduler, health endpoints | `8080` |
+| `api` | `${VENUS_IMAGE}` (target `final`) | ASP.NET Core API + built SPA, Quartz scheduler, health endpoints | `API_PORT` (default `8080`) |
 | `migrate` | same image (target `migrate`) | one-shot: applies EF Core migrations + bootstrap admin, then exits 0 | none |
 | `postgres` | `postgres:17-alpine` | primary data store | none (internal only) |
 | `redis` | `redis:7-alpine` | Quartz coordination / cache | none (internal only) |
@@ -79,14 +79,17 @@ chmod +x deploy/*.sh          # only needed if the executable bit was lost (zip 
 `install.sh` checks Docker, creates `.env` if missing, refuses to continue while a
 `change_me` placeholder is still present, pulls
 `ghcr.io/rxdcodx/venus:latest`, starts the stack, and waits (up to 180 s) for
-`http://localhost:8080/health/live`. It finishes with:
+`http://localhost:<API_PORT>/health/live` (`API_PORT` from `.env`, default `8080`). It
+finishes with:
 
 ```
 OK: VENUS is running with image ghcr.io/rxdcodx/venus:latest
   Open:     http://localhost:8080
 ```
 
-Open `http://<host>:8080` and log in with `ADMIN_BOOTSTRAP_USERNAME` /
+Open `http://<host>:<API_PORT>` (default <http://localhost:8080>; if 8080 is taken on the
+host, set `API_PORT=18080` in `.env` before installing and use
+`http://<host>:18080`) and log in with `ADMIN_BOOTSTRAP_USERNAME` /
 `ADMIN_BOOTSTRAP_PASSWORD` from `.env`, then change that password in the UI.
 
 Pin a release instead of `latest` for anything long-lived:
@@ -250,8 +253,10 @@ files. `backups/` is not tracked by git — keep it off the repository or add it
 
 ## Reverse proxy and HTTPS
 
-Only port `8080` is published; put nginx (or Caddy/Traefik) in front of it and terminate
-TLS there. Example nginx site for `venus.example.com` (untested here — adapt paths):
+Only `API_PORT` (default `8080`) is published on the host; the container always listens on
+`8080`. Put nginx (or Caddy/Traefik) in front of `127.0.0.1:<API_PORT>` and terminate TLS
+there. Example nginx site for `venus.example.com` (untested here — adapt paths, and point
+`proxy_pass` at your `API_PORT`):
 
 ```nginx
 server {
@@ -271,7 +276,7 @@ server {
   client_max_body_size 25m;          # media uploads (MEDIA__MAXBYTES defaults to 10 MB)
 
   location / {
-    proxy_pass         http://127.0.0.1:8080;
+    proxy_pass         http://127.0.0.1:8080;   # = 127.0.0.1:<API_PORT>
     proxy_http_version 1.1;
     proxy_set_header   Host              $host;
     proxy_set_header   X-Real-IP         $remote_addr;
@@ -284,8 +289,9 @@ server {
 
 Get the certificate, e.g. `sudo certbot --nginx -d venus.example.com`, then check
 `https://venus.example.com/health/live`. Firewall rules: allow `22`, `80`, `443`; block
-`8080` from the internet (bind it to localhost if the proxy runs on the same host — change
-`"8080:8080"` to `"127.0.0.1:8080:8080"` in `deploy/docker-compose.yml`).
+`API_PORT` from the internet (bind it to localhost if the proxy runs on the same host —
+change `"${API_PORT:-8080}:8080"` to `"127.0.0.1:${API_PORT:-8080}:8080"` in
+`deploy/docker-compose.yml`).
 
 ## Health and status checks
 
@@ -294,8 +300,10 @@ Get the certificate, e.g. `sudo certbot --nginx -d venus.example.com`, then chec
 ./deploy/status.sh --base-url https://venus.example.com
 ```
 
-The script exits `0` only when every container is running/healthy, `migrate` exited `0` and
-both endpoints answer `200` — usable from cron or a monitoring probe. Raw checks:
+`status.sh` probes `http://localhost:<API_PORT>` from `.env` (default `8080`); `--base-url`
+overrides it. The script exits `0` only when every container is running/healthy, `migrate`
+exited `0` and both endpoints answer `200` — usable from cron or a monitoring probe. Raw
+checks:
 
 ```bash
 curl -f http://localhost:8080/health/live    # process is up (no dependency checks)
@@ -303,6 +311,8 @@ curl -f http://localhost:8080/health/ready   # includes the database check
 docker compose --env-file .env -f deploy/docker-compose.yml ps
 docker compose --env-file .env -f deploy/docker-compose.yml logs --tail 100 api
 ```
+
+Substitute your `API_PORT` for `8080` in the `curl` lines if you changed it.
 
 ## Configuration reference
 
@@ -314,6 +324,7 @@ marked **[REQUIRED]** must be changed for production; `install.sh` refuses to st
 | Variable | Meaning | Default |
 |---|---|---|
 | `VENUS_IMAGE` | image for `api` and `migrate` (`venus:local` builds from source) | `venus:local` |
+| `API_PORT` | host port the SPA/API is published on (container always listens on 8080); change if 8080 is busy | `8080` |
 | `POSTGRES_DB` | database name | `autoposter` |
 | `POSTGRES_USER` | database user | `autoposter` |
 | `POSTGRES_PASSWORD` | **[REQUIRED]** database password (baked into the volume on first start) | `change_me` |
@@ -352,6 +363,16 @@ docker compose --env-file .env -f deploy/docker-compose.yml config
 `change_me`. Fill them and re-run. This is deliberate: a stack started with the template
 secrets is a stack anyone can log into.
 
+**Windows checkout: `exec /usr/local/bin/venus-migrate: no such file or directory`, or
+`bash: $'\r': command not found` from `./deploy/*.sh`.** The scripts were checked out with
+CRLF endings, which breaks the shebang inside the image and in Git Bash. The repository now
+ships a `.gitattributes` (`* text=auto eol=lf`) that forces LF for scripts/workflows/markdown
+on every checkout, and the `Dockerfile` strips CR from the migrate gate before use — so a
+fresh clone is fine. For an existing clone, re-checkout the affected files or re-clone with
+`git config core.autocrlf input` (recommended on Windows; `true` converts LF→CRLF on
+checkout). Verify with `git ls-files --eol deploy/docker/migrate-entrypoint.sh`, which must
+report `i/lf w/lf`.
+
 **`api` is unhealthy / keeps restarting.** Check the migration result first:
 
 ```bash
@@ -386,9 +407,20 @@ Only wipe data deliberately: `docker compose --env-file .env -f deploy/docker-co
 down -v` deletes the volumes.
 
 **Port 8080 is already in use.** `docker compose ... up -d` reports `address already in
-use`. Either stop the other process (`sudo ss -ltnp | grep 8080`) or change the published
-port in `deploy/docker-compose.yml` (`"18080:8080"`), then use
-`./deploy/status.sh --base-url http://localhost:18080`.
+use` (`sudo ss -ltnp | grep 8080` shows who owns it). Set a different host port in `.env` —
+the scripts, their health waits and the printed URLs all follow `API_PORT`:
+
+```bash
+API_PORT=18080
+```
+
+```bash
+./deploy/install.sh            # or: ./deploy/update.sh --tag <tag>
+./deploy/status.sh             # probes http://localhost:18080
+```
+
+Do not edit `"${API_PORT:-8080}:8080"` in the compose file; the container side must stay
+`8080` (that is the port the app listens on).
 
 **`docker pull ghcr.io/rxdcodx/venus:<tag>` → 403 / `denied`.** Anonymous pulls only work
 when the GHCR package is public. Either make it public (GitHub → Packages → VENUS → Package
@@ -421,7 +453,7 @@ that nginx forwards `X-Forwarded-Proto`.
 - [ ] Keep PostgreSQL, Redis and Matoi unpublished — they are internal services in the
       shipped compose file by design. Do not add `ports:` for them.
 - [ ] Put HTTPS in front (cookie auth, bot token in transit) and firewall everything except
-      22/80/443. Bind `8080` to `127.0.0.1` when the proxy is on the same host.
+      22/80/443. Bind `API_PORT` to `127.0.0.1` when the proxy is on the same host.
 - [ ] Keep `.env` at mode `600`, out of git, and out of backups that leave the host
       unencrypted. Rotate the bot token and admin password if it ever leaked.
 - [ ] Back up PostgreSQL before every update (`update.sh` does this) and store copies

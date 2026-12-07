@@ -3,7 +3,7 @@
 # use and the /health/live + /health/ready endpoints. Exits non-zero when the stack is
 # unhealthy, so it can be used from cron/monitoring.
 #
-#   ./deploy/status.sh                     # probe http://localhost:8080
+#   ./deploy/status.sh                     # probe http://localhost:<API_PORT from .env>
 #   ./deploy/status.sh --base-url https://venus.example.com
 set -euo pipefail
 
@@ -11,7 +11,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 COMPOSE_FILE="$SCRIPT_DIR/docker-compose.yml"
 ENV_FILE="$REPO_ROOT/.env"
-BASE_URL="http://localhost:8080"
+BASE_URL_OVERRIDE=""
+BASE_URL=""
 
 c_reset='\033[0m'; c_cyan='\033[0;36m'; c_green='\033[0;32m'; c_yellow='\033[0;33m'; c_red='\033[0;31m'
 step() { echo -e "${c_cyan}==> $*${c_reset}"; }
@@ -24,7 +25,7 @@ usage() {
 Usage: ./deploy/status.sh [options]
 
 Options:
-  --base-url <url>   Base URL for the health probes (default http://localhost:8080).
+  --base-url <url>   Base URL for the health probes (default http://localhost:<API_PORT from .env>).
   --help             Show this help and exit.
 
 Exit code 0 = every service is up/healthy and both health endpoints answer 200.
@@ -34,11 +35,24 @@ EOF
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --help|-h) usage; exit 0 ;;
-    --base-url) BASE_URL="${2:-}"; shift 2 ;;
-    --base-url=*) BASE_URL="${1#*=}"; shift ;;
+    --base-url) BASE_URL_OVERRIDE="${2:-}"; shift 2 ;;
+    --base-url=*) BASE_URL_OVERRIDE="${1#*=}"; shift ;;
     *) err "unknown option: $1"; usage; exit 1 ;;
   esac
 done
+
+if [ -n "$BASE_URL_OVERRIDE" ]; then
+  BASE_URL="$BASE_URL_OVERRIDE"
+else
+  api_port="8080"
+  if [ -f "$ENV_FILE" ]; then
+    api_port="$(sed -n 's/^API_PORT=//p' "$ENV_FILE" | tr -d '\r' | tail -n 1)"
+    case "$api_port" in
+      ''|*[!0-9]*) api_port="8080" ;;
+    esac
+  fi
+  BASE_URL="http://localhost:${api_port}"
+fi
 
 if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
   err "docker with the Compose v2 plugin is required"

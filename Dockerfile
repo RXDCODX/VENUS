@@ -47,7 +47,9 @@ COPY --from=build /app/publish .
 # One-shot gate for the compose `migrate` service (starts the app, waits for startup
 # initialization, exits 0). Not the default entrypoint - see deploy/docker-compose.yml.
 COPY deploy/docker/migrate-entrypoint.sh /usr/local/bin/venus-migrate
-RUN chmod +x /usr/local/bin/venus-migrate
+# Normalize CRLF: a Windows checkout (core.autocrlf=true) would otherwise produce
+# "#!/bin/sh\r" and the kernel refuses to exec the entrypoint.
+RUN sed -i 's/\r$//' /usr/local/bin/venus-migrate && chmod +x /usr/local/bin/venus-migrate
 ENTRYPOINT ["dotnet", "VENUS.Api.dll"]
 
 # --- Migration target ---
