@@ -129,22 +129,26 @@ function Assert-NoPlaceholders {
   $problems = New-Object System.Collections.Generic.List[string]
 
   $value = Get-EnvVar 'TELEGRAM__BOTTOKEN'
-  if ([string]::IsNullOrWhiteSpace($value) -or $value -match '^[Cc]hange_me') {
+  $lower = if ($value) { $value.ToLowerInvariant() } else { '' }
+  if ([string]::IsNullOrWhiteSpace($value) -or $lower -like 'change_me*') {
     $problems.Add('TELEGRAM__BOTTOKEN is empty or still a change_me placeholder')
   }
 
   $value = Get-EnvVar 'POSTGRES_PASSWORD'
-  if ([string]::IsNullOrWhiteSpace($value) -or $value -match '^[Cc]hange_me') {
+  $lower = if ($value) { $value.ToLowerInvariant() } else { '' }
+  if ([string]::IsNullOrWhiteSpace($value) -or $lower -like 'change_me*') {
     $problems.Add('POSTGRES_PASSWORD is empty or still a change_me placeholder')
   }
 
   $value = Get-EnvVar 'ADMIN_BOOTSTRAP_PASSWORD'
-  if ([string]::IsNullOrWhiteSpace($value) -or $value -match '^[Cc]hange_me') {
+  $lower = if ($value) { $value.ToLowerInvariant() } else { '' }
+  if ([string]::IsNullOrWhiteSpace($value) -or $lower -like 'change_me*') {
     $problems.Add('ADMIN_BOOTSTRAP_PASSWORD is empty or still a change_me placeholder')
   }
 
   $value = Get-EnvVar 'DATABASE__CONNECTIONSTRING'
-  if ([string]::IsNullOrWhiteSpace($value) -or $value -match 'Password=[Cc]hange_me') {
+  $lower = if ($value) { $value.ToLowerInvariant() } else { '' }
+  if ([string]::IsNullOrWhiteSpace($value) -or $lower -like '*password=change_me*') {
     $problems.Add('DATABASE__CONNECTIONSTRING is empty or still contains Password=change_me')
   }
 

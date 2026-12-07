@@ -97,26 +97,30 @@ ensure_env_file() {
 }
 
 check_placeholders() {
-  local problems=() value
+  local problems=() value lower
 
   value="$(get_env_var TELEGRAM__BOTTOKEN)"
-  case "$value" in
-    ""|[Cc]hange_me*) problems+=("TELEGRAM__BOTTOKEN is empty or still a change_me placeholder") ;;
+  lower="$(printf '%s' "$value" | tr 'A-Z' 'a-z')"
+  case "$lower" in
+    ""|change_me*) problems+=("TELEGRAM__BOTTOKEN is empty or still a change_me placeholder") ;;
   esac
 
   value="$(get_env_var POSTGRES_PASSWORD)"
-  case "$value" in
-    ""|[Cc]hange_me*) problems+=("POSTGRES_PASSWORD is empty or still a change_me placeholder") ;;
+  lower="$(printf '%s' "$value" | tr 'A-Z' 'a-z')"
+  case "$lower" in
+    ""|change_me*) problems+=("POSTGRES_PASSWORD is empty or still a change_me placeholder") ;;
   esac
 
   value="$(get_env_var ADMIN_BOOTSTRAP_PASSWORD)"
-  case "$value" in
-    ""|[Cc]hange_me*) problems+=("ADMIN_BOOTSTRAP_PASSWORD is empty or still a change_me placeholder") ;;
+  lower="$(printf '%s' "$value" | tr 'A-Z' 'a-z')"
+  case "$lower" in
+    ""|change_me*) problems+=("ADMIN_BOOTSTRAP_PASSWORD is empty or still a change_me placeholder") ;;
   esac
 
   value="$(get_env_var DATABASE__CONNECTIONSTRING)"
-  case "$value" in
-    ""|*Password=change_me*|*Password=Change_me*) problems+=("DATABASE__CONNECTIONSTRING is empty or still contains Password=change_me") ;;
+  lower="$(printf '%s' "$value" | tr 'A-Z' 'a-z')"
+  case "$lower" in
+    ""|*password=change_me*) problems+=("DATABASE__CONNECTIONSTRING is empty or still contains Password=change_me") ;;
   esac
 
   if [ "${#problems[@]}" -gt 0 ]; then
@@ -271,7 +275,6 @@ if [ "$NO_PULL" = false ] && is_registry_image "$IMAGE"; then
     echo "  For private builds: docker login ghcr.io, or install from source without --tag."
     exit 1
   fi
-  UP_ARGS=(up -d --no-build)
 else
   if is_registry_image "$IMAGE"; then
     warn "--no-pull given: using the local image $IMAGE if present (nothing is pulled or built)"
@@ -283,8 +286,9 @@ else
       exit 1
     fi
   fi
-  UP_ARGS=(up -d --no-build)
 fi
+
+UP_ARGS=(up -d --no-build)
 
 step "Starting the stack"
 if ! "${COMPOSE[@]}" "${UP_ARGS[@]}"; then

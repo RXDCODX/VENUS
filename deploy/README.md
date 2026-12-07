@@ -197,6 +197,11 @@ them manually. Never point a production instance at a `pr-*` tag — use a separ
 separate compose project for the test, and go back with `./deploy/update.sh --tag <release>`
 afterwards.
 
+Publishing is gated: the `pr-*` tags are pushed by the `ci.yml` workflow only after the
+`backend` and `frontend` jobs are green, so a pull request that is still running (or failing)
+legitimately has no image yet — check the workflow run summary, which lists the published
+tags and digest (there is no PR comment any more).
+
 ## Updating and rolling back
 
 ```bash

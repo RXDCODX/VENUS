@@ -157,11 +157,28 @@ function Invoke-DatabaseBackup {
     if ([string]::IsNullOrWhiteSpace($db)) { $db = 'autoposter' }
     if ([string]::IsNullOrWhiteSpace($user)) { $user = 'autoposter' }
     Write-Step 'postgres container is not running - delegating to scripts/backup.ps1 -Local'
+    # PGPASSWORD is set in the process environment only for this invocation and restored
+    # afterwards: it is never part of a command line and never written to output.
+    $password = Get-EnvVar 'POSTGRES_PASSWORD'
+    $previousPassword = $env:PGPASSWORD
+    $backupError = $null
     try {
+      if (-not [string]::IsNullOrEmpty($password)) { $env:PGPASSWORD = $password }
       & $script -Output $file -Database $db -User $user -Local
     }
     catch {
-      Write-Err "scripts/backup.ps1 -Local failed: $($_.Exception.Message)"
+      $backupError = $_.Exception.Message
+    }
+    finally {
+      if ($null -eq $previousPassword) {
+        Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+      }
+      else {
+        $env:PGPASSWORD = $previousPassword
+      }
+    }
+    if ($backupError) {
+      Write-Err "scripts/backup.ps1 -Local failed: $backupError"
       Write-Host '  Aborting the update (use -NoBackup to override).'
       exit 1
     }
@@ -212,20 +229,37 @@ if ($Wait -lt 1) {
   Write-Err '-Wait expects a positive number of seconds'
   exit 1
 }
-if (-not [string]::IsNullOrWhiteSpace($Tag) -and -not [string]::IsNullOrWhiteSpace($ImageRef)) {
+
+$tagSeen = $PSBoundParameters.ContainsKey('Tag')
+$imageSeen = $PSBoundParameters.ContainsKey('ImageRef')
+
+# An explicitly empty value must never fall through to the default `latest` tag.
+if ($tagSeen -and [string]::IsNullOrWhiteSpace($Tag)) {
+  Write-Err '-Tag was given an empty value'
+  Write-Host "  Refusing to fall back to 'latest'. Pass -Tag <tag>, -Image <ref>, or no flag at all."
+  exit 1
+}
+if ($imageSeen -and [string]::IsNullOrWhiteSpace($ImageRef)) {
+  Write-Err '-Image was given an empty value'
+  Write-Host '  Pass a full image reference (e.g. ghcr.io/rxdcodx/venus@sha256:...), or no flag at all.'
+  exit 1
+}
+
+if ($tagSeen -and $imageSeen) {
   Write-Err '-Tag and -Image are mutually exclusive'
   exit 1
 }
-if (-not [string]::IsNullOrWhiteSpace($Tag) -and $Tag -notmatch '^[A-Za-z0-9._-]+$') {
+if ($tagSeen -and $Tag -notmatch '^[A-Za-z0-9._-]+$') {
   Write-Err "-Tag '$Tag' is not a valid tag name (allowed: A-Z a-z 0-9 . _ -)"
   Write-Host '  For a full reference (registry/repo@sha256:...) use -Image instead.'
   exit 1
 }
-if (-not [string]::IsNullOrWhiteSpace($ImageRef) -and $ImageRef -match '\s') {
+if ($imageSeen -and $ImageRef -match '\s') {
   Write-Err "-Image must not contain spaces: $ImageRef"
   exit 1
 }
-if ([string]::IsNullOrWhiteSpace($Tag) -and [string]::IsNullOrWhiteSpace($ImageRef)) {
+# Default target is `latest`, but only when neither flag was passed at all.
+if (-not $tagSeen -and -not $imageSeen) {
   $Tag = 'latest'
 }
 
