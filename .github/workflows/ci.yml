@@ -6,7 +6,10 @@
 #   - same-repo PR:       builds the PR head commit and publishes
 #                         `pr-<number>` and `pr-<number>-<sha7>` to GHCR;
 #   - fork PR:            smoke-builds only (never logs in, never pushes).
-# A `pr-*` tag therefore only ever exists for a commit whose build and tests passed.
+# A `pr-*` tag therefore only ever exists for a pull request whose build and tests
+# passed. The gate runs on the PR merge commit while the image is built from the PR
+# head commit, so the tag describes exactly what was built - at the cost of the tests
+# not literally running on the tagged commit.
 #
 # This workflow is also the release gate: release.yml calls it with
 # `uses: ./.github/workflows/ci.yml`. Inside a reused workflow the `github` context
