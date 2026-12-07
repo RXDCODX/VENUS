@@ -17,6 +17,7 @@
 [CmdletBinding()]
 param(
   [string]$Tag,
+  [Alias('Image')][string]$ImageRef,
   [switch]$Local,
   [switch]$NoPull,
   [int]$Wait = 180,
@@ -47,7 +48,8 @@ First install (or a safe re-run) of the VENUS compose stack.
 
 Options:
   -Tag <tag>    Use the published image ghcr.io/rxdcodx/venus:<tag> and write it to .env
-                (e.g. 1.2.3, latest, pr-42-abc1234). Omit to build from source.
+                (e.g. 1.2.3, latest, pr-42-abc1234). Tag names only, [A-Za-z0-9._-]+.
+  -Image <ref>  Use a full image reference verbatim (e.g. ghcr.io/rxdcodx/venus@sha256:...).
   -Local        Build from source: write VENUS_IMAGE=venus:local to .env.
   -NoPull       Never pull; build/serve whatever is available locally.
   -Wait <sec>   Seconds to wait for /health/live after start (default 180).
@@ -127,22 +129,22 @@ function Assert-NoPlaceholders {
   $problems = New-Object System.Collections.Generic.List[string]
 
   $value = Get-EnvVar 'TELEGRAM__BOTTOKEN'
-  if ([string]::IsNullOrWhiteSpace($value) -or $value.StartsWith('change_me')) {
+  if ([string]::IsNullOrWhiteSpace($value) -or $value -match '^[Cc]hange_me') {
     $problems.Add('TELEGRAM__BOTTOKEN is empty or still a change_me placeholder')
   }
 
   $value = Get-EnvVar 'POSTGRES_PASSWORD'
-  if ([string]::IsNullOrWhiteSpace($value) -or $value.StartsWith('change_me')) {
+  if ([string]::IsNullOrWhiteSpace($value) -or $value -match '^[Cc]hange_me') {
     $problems.Add('POSTGRES_PASSWORD is empty or still a change_me placeholder')
   }
 
   $value = Get-EnvVar 'ADMIN_BOOTSTRAP_PASSWORD'
-  if ([string]::IsNullOrWhiteSpace($value) -or $value.StartsWith('change_me')) {
+  if ([string]::IsNullOrWhiteSpace($value) -or $value -match '^[Cc]hange_me') {
     $problems.Add('ADMIN_BOOTSTRAP_PASSWORD is empty or still a change_me placeholder')
   }
 
   $value = Get-EnvVar 'DATABASE__CONNECTIONSTRING'
-  if ([string]::IsNullOrWhiteSpace($value) -or $value.Contains('Password=change_me')) {
+  if ([string]::IsNullOrWhiteSpace($value) -or $value -match 'Password=[Cc]hange_me') {
     $problems.Add('DATABASE__CONNECTIONSTRING is empty or still contains Password=change_me')
   }
 
@@ -155,6 +157,18 @@ function Assert-NoPlaceholders {
 
   if ([string]::IsNullOrWhiteSpace((Get-EnvVar 'MATOI__APIKEY'))) {
     Write-Warn 'MATOI__APIKEY is empty - set it to the API key your Matoi instance expects'
+  }
+
+  # The bootstrap only runs while the user table is empty, so this is a warning rather than
+  # a hard stop: re-running install.ps1 against an existing database must never be blocked.
+  $adminPassword = Get-EnvVar 'ADMIN_BOOTSTRAP_PASSWORD'
+  if (-not [string]::IsNullOrWhiteSpace($adminPassword)) {
+    if ($adminPassword -notmatch '[0-9]') {
+      Write-Warn "ADMIN_BOOTSTRAP_PASSWORD has no digit - the first start will fail with 'Passwords must have at least one digit (" + "'0'-'9'" + ")'"
+    }
+    if ($adminPassword.Length -lt 8) {
+      Write-Warn 'ADMIN_BOOTSTRAP_PASSWORD is shorter than 8 characters - the first start will fail the password policy'
+    }
   }
 }
 
@@ -201,13 +215,35 @@ if ($Wait -lt 1) {
   exit 1
 }
 
+if (-not [string]::IsNullOrWhiteSpace($Tag) -and -not [string]::IsNullOrWhiteSpace($ImageRef)) {
+  Write-Err '-Tag and -Image are mutually exclusive'
+  exit 1
+}
+if (-not [string]::IsNullOrWhiteSpace($Tag) -and $Tag -notmatch '^[A-Za-z0-9._-]+$') {
+  Write-Err "-Tag '$Tag' is not a valid tag name (allowed: A-Z a-z 0-9 . _ -)"
+  Write-Host '  For a full reference (registry/repo@sha256:...) use -Image instead.'
+  exit 1
+}
+if (-not [string]::IsNullOrWhiteSpace($ImageRef) -and $ImageRef -match '\s') {
+  Write-Err "-Image must not contain spaces: $ImageRef"
+  exit 1
+}
+if ($Local -and (-not [string]::IsNullOrWhiteSpace($Tag) -or -not [string]::IsNullOrWhiteSpace($ImageRef))) {
+  Write-Err '-Local cannot be combined with -Tag/-Image'
+  exit 1
+}
+
 Assert-Docker
 
 Write-Step "Preparing $EnvFile"
 Enable-EnvFile
 Resolve-ApiPort
 
-if (-not [string]::IsNullOrWhiteSpace($Tag)) {
+if (-not [string]::IsNullOrWhiteSpace($ImageRef)) {
+  Write-Step "Selecting image $ImageRef"
+  Set-EnvVar 'VENUS_IMAGE' $ImageRef
+}
+elseif (-not [string]::IsNullOrWhiteSpace($Tag)) {
   Write-Step "Selecting image ${RegistryImage}:${Tag}"
   Set-EnvVar 'VENUS_IMAGE' "${RegistryImage}:${Tag}"
 }

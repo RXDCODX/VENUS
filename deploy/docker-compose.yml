@@ -81,6 +81,9 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      # First-time init (initdb + first start) can take far longer than 5 x 10s on slow
+      # disks; without a start_period compose aborts the whole `up` as "unhealthy".
+      start_period: 90s
 
   redis:
     image: redis:7-alpine

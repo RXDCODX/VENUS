@@ -35,7 +35,8 @@ First install (or a safe re-run) of the VENUS compose stack.
 
 Options:
   --tag <tag>      Use the published image ghcr.io/rxdcodx/venus:<tag> and write it to .env
-                   (e.g. 1.2.3, latest, pr-42-abc1234). Omit to build from source.
+                   (e.g. 1.2.3, latest, pr-42-abc1234). Tag names only, [A-Za-z0-9._-]+.
+  --image <ref>    Use a full image reference verbatim (e.g. ghcr.io/rxdcodx/venus@sha256:...).
   --local          Build from source: write VENUS_IMAGE=venus:local to .env.
   --no-pull        Never pull; build/serve whatever is available locally.
   --wait <sec>     Seconds to wait for /health/live after start (default 180).
@@ -100,22 +101,22 @@ check_placeholders() {
 
   value="$(get_env_var TELEGRAM__BOTTOKEN)"
   case "$value" in
-    ""|change_me*) problems+=("TELEGRAM__BOTTOKEN is empty or still a change_me placeholder") ;;
+    ""|[Cc]hange_me*) problems+=("TELEGRAM__BOTTOKEN is empty or still a change_me placeholder") ;;
   esac
 
   value="$(get_env_var POSTGRES_PASSWORD)"
   case "$value" in
-    ""|change_me*) problems+=("POSTGRES_PASSWORD is empty or still a change_me placeholder") ;;
+    ""|[Cc]hange_me*) problems+=("POSTGRES_PASSWORD is empty or still a change_me placeholder") ;;
   esac
 
   value="$(get_env_var ADMIN_BOOTSTRAP_PASSWORD)"
   case "$value" in
-    ""|change_me*) problems+=("ADMIN_BOOTSTRAP_PASSWORD is empty or still a change_me placeholder") ;;
+    ""|[Cc]hange_me*) problems+=("ADMIN_BOOTSTRAP_PASSWORD is empty or still a change_me placeholder") ;;
   esac
 
   value="$(get_env_var DATABASE__CONNECTIONSTRING)"
   case "$value" in
-    ""|*Password=change_me*) problems+=("DATABASE__CONNECTIONSTRING is empty or still contains Password=change_me") ;;
+    ""|*Password=change_me*|*Password=Change_me*) problems+=("DATABASE__CONNECTIONSTRING is empty or still contains Password=change_me") ;;
   esac
 
   if [ "${#problems[@]}" -gt 0 ]; then
@@ -127,6 +128,20 @@ check_placeholders() {
 
   if [ -z "$(get_env_var MATOI__APIKEY)" ]; then
     warn "MATOI__APIKEY is empty - set it to the API key your Matoi instance expects"
+  fi
+
+  # The bootstrap only runs while the user table is empty, so this is a warning rather than
+  # a hard stop: re-running install.sh against an existing database must never be blocked.
+  local admin_password
+  admin_password="$(get_env_var ADMIN_BOOTSTRAP_PASSWORD)"
+  if [ -n "$admin_password" ]; then
+    case "$admin_password" in
+      *[0-9]*) ;;
+      *) warn "ADMIN_BOOTSTRAP_PASSWORD has no digit - the first start will fail with 'Passwords must have at least one digit ('0'-'9')'" ;;
+    esac
+    if [ "${#admin_password}" -lt 8 ]; then
+      warn "ADMIN_BOOTSTRAP_PASSWORD is shorter than 8 characters - the first start will fail the password policy"
+    fi
   fi
 }
 
@@ -177,6 +192,7 @@ wait_for_health() {
 }
 
 TAG=""
+IMAGE_ARG=""
 LOCAL=false
 NO_PULL=false
 WAIT_SECONDS="$DEFAULT_WAIT"
@@ -186,6 +202,8 @@ while [ "$#" -gt 0 ]; do
     --help|-h) usage; exit 0 ;;
     --tag) TAG="${2:-}"; shift 2 ;;
     --tag=*) TAG="${1#*=}"; shift ;;
+    --image) IMAGE_ARG="${2:-}"; shift 2 ;;
+    --image=*) IMAGE_ARG="${1#*=}"; shift ;;
     --local) LOCAL=true; shift ;;
     --no-pull) NO_PULL=true; shift ;;
     --wait) WAIT_SECONDS="${2:-}"; shift 2 ;;
@@ -198,12 +216,38 @@ case "$WAIT_SECONDS" in
   ''|*[!0-9]*) err "--wait expects a whole number of seconds"; exit 1 ;;
 esac
 
+if [ -n "$TAG" ] && [ -n "$IMAGE_ARG" ]; then
+  err "--tag and --image are mutually exclusive"
+  exit 1
+fi
+if [ -n "$TAG" ]; then
+  case "$TAG" in
+    *[!A-Za-z0-9._-]*)
+      err "--tag '${TAG}' is not a valid tag name (allowed: A-Z a-z 0-9 . _ -)"
+      echo "  For a full reference (registry/repo@sha256:...) use --image instead."
+      exit 1
+      ;;
+  esac
+fi
+if [ -n "$IMAGE_ARG" ]; then
+  case "$IMAGE_ARG" in
+    *" "*) err "--image must not contain spaces: ${IMAGE_ARG}"; exit 1 ;;
+  esac
+fi
+if [ "$LOCAL" = true ] && { [ -n "$TAG" ] || [ -n "$IMAGE_ARG" ]; }; then
+  err "--local cannot be combined with --tag/--image"
+  exit 1
+fi
+
 require_docker
 
 step "Preparing $ENV_FILE"
 ensure_env_file
 
-if [ -n "$TAG" ]; then
+if [ -n "$IMAGE_ARG" ]; then
+  step "Selecting image ${IMAGE_ARG}"
+  set_env_var VENUS_IMAGE "${IMAGE_ARG}"
+elif [ -n "$TAG" ]; then
   step "Selecting image ${REGISTRY_IMAGE}:${TAG}"
   set_env_var VENUS_IMAGE "${REGISTRY_IMAGE}:${TAG}"
 elif [ "$LOCAL" = true ]; then

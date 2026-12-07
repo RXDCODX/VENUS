@@ -33,13 +33,16 @@ usage() {
 Usage: ./deploy/update.sh [options]
 
 Options:
-  --tag <tag>    Image tag to deploy (default: latest).
+  --tag <tag>    Image tag to deploy (default: latest). Tag names only, [A-Za-z0-9._-]+.
                  e.g. 1.2.4, 1.2, sha-abc1234, pr-42-abc1234
+  --image <ref>  Full image reference to deploy verbatim, e.g.
+                 ghcr.io/rxdcodx/venus@sha256:... (digest pinning).
   --no-backup    Skip the pre-update PostgreSQL dump (not recommended).
   --wait <sec>   Seconds to wait for /health/live after the update (default 180).
   --help         Show this help and exit.
 
-The previous image is recorded in backups/deploy-history.log and printed at the end.
+The previous image is recorded in backups/deploy-history.log and printed at the end,
+and every rollback hint reuses the full previous reference (--image keeps digests intact).
 Health probe: http://localhost:<API_PORT from .env>/health/live
 EOF
 }
@@ -72,15 +75,6 @@ set_env_var() {
   ' "$ENV_FILE" > "$tmp"
   mv "$tmp" "$ENV_FILE"
   chmod 600 "$ENV_FILE" 2>/dev/null || true
-}
-
-tag_of() {
-  # ghcr.io/rxdcodx/venus:1.2.3 -> 1.2.3 ; venus:local -> venus:local
-  local image="$1"
-  case "$image" in
-    *:*) echo "${image##*:}" ;;
-    *) echo "$image" ;;
-  esac
 }
 
 is_registry_image() {
@@ -120,16 +114,19 @@ backup_database() {
       err "database backup failed - aborting the update (use --no-backup to override)"
       exit 1
     fi
-  elif [ -x "$REPO_ROOT/scripts/backup.sh" ] && command -v pg_dump >/dev/null 2>&1; then
-    step "postgres container is not running - delegating to scripts/backup.sh"
+  elif [ -f "$REPO_ROOT/scripts/backup.sh" ] && command -v pg_dump >/dev/null 2>&1; then
+    step "postgres container is not running - delegating to scripts/backup.sh --local"
     local db user
     db="$(get_env_var POSTGRES_DB)"; user="$(get_env_var POSTGRES_USER)"
     db="${db:-autoposter}"; user="${user:-autoposter}"
-    if ! "$REPO_ROOT/scripts/backup.sh" localhost 5432 "$db" "$user" "$BACKUP_DIR"; then
-      err "scripts/backup.sh failed - aborting the update (use --no-backup to override)"
+    # scripts/backup.sh is flag-only (--output/--database/--user/--local) and may not carry
+    # the executable bit in every checkout, so run it through bash with an explicit output.
+    if ! bash "$REPO_ROOT/scripts/backup.sh" \
+        --output "$file" --database "$db" --user "$user" --local; then
+      rm -f "$file"
+      err "scripts/backup.sh --local failed - aborting the update (use --no-backup to override)"
       exit 1
     fi
-    file="$(ls -1t "$BACKUP_DIR"/*.dump 2>/dev/null | head -n 1 || true)"
   else
     err "cannot back up: postgres is not running and scripts/backup.sh/pg_dump are unavailable"
     echo "  Start the stack first, or pass --no-backup if you accept the risk."
@@ -165,7 +162,8 @@ wait_for_health() {
   return 1
 }
 
-TAG="$DEFAULT_TAG"
+TAG=""
+IMAGE_ARG=""
 DO_BACKUP=true
 WAIT_SECONDS="$DEFAULT_WAIT"
 
@@ -174,6 +172,8 @@ while [ "$#" -gt 0 ]; do
     --help|-h) usage; exit 0 ;;
     --tag) TAG="${2:-}"; shift 2 ;;
     --tag=*) TAG="${1#*=}"; shift ;;
+    --image) IMAGE_ARG="${2:-}"; shift 2 ;;
+    --image=*) IMAGE_ARG="${1#*=}"; shift ;;
     --no-backup) DO_BACKUP=false; shift ;;
     --wait) WAIT_SECONDS="${2:-}"; shift 2 ;;
     --wait=*) WAIT_SECONDS="${1#*=}"; shift ;;
@@ -184,7 +184,30 @@ done
 case "$WAIT_SECONDS" in
   ''|*[!0-9]*) err "--wait expects a whole number of seconds"; exit 1 ;;
 esac
-[ -n "$TAG" ] || { err "--tag requires a value"; exit 1; }
+
+if [ -n "$TAG" ] && [ -n "$IMAGE_ARG" ]; then
+  err "--tag and --image are mutually exclusive"
+  exit 1
+fi
+if [ -n "$TAG" ]; then
+  case "$TAG" in
+    *[!A-Za-z0-9._-]*)
+      err "--tag '${TAG}' is not a valid tag name (allowed: A-Z a-z 0-9 . _ -)"
+      echo "  For a full reference (registry/repo@sha256:...) use --image instead."
+      exit 1
+      ;;
+  esac
+fi
+if [ -n "$IMAGE_ARG" ]; then
+  case "$IMAGE_ARG" in
+    *" "*) err "--image must not contain spaces: ${IMAGE_ARG}"; exit 1 ;;
+  esac
+fi
+
+# Default target is the `latest` tag; an explicit --image bypasses tag expansion entirely.
+if [ -z "$TAG" ] && [ -z "$IMAGE_ARG" ]; then
+  TAG="$DEFAULT_TAG"
+fi
 
 require_docker
 
@@ -199,13 +222,16 @@ resolve_api_port
 
 PREVIOUS_IMAGE="$(get_env_var VENUS_IMAGE)"
 [ -n "$PREVIOUS_IMAGE" ] || PREVIOUS_IMAGE="venus:local"
-NEW_IMAGE="${REGISTRY_IMAGE}:${TAG}"
+
+if [ -n "$IMAGE_ARG" ]; then
+  NEW_IMAGE="$IMAGE_ARG"
+else
+  NEW_IMAGE="${REGISTRY_IMAGE}:${TAG}"
+fi
 
 if is_registry_image "$PREVIOUS_IMAGE"; then
-  PREVIOUS_LABEL="$(tag_of "$PREVIOUS_IMAGE")"
-  ROLLBACK_CMD="./deploy/update.sh --tag ${PREVIOUS_LABEL} --no-backup"
+  ROLLBACK_CMD="./deploy/update.sh --image '${PREVIOUS_IMAGE}' --no-backup"
 else
-  PREVIOUS_LABEL="$PREVIOUS_IMAGE"
   ROLLBACK_CMD="./deploy/install.sh --local"
 fi
 
@@ -240,7 +266,7 @@ if wait_for_health "$WAIT_SECONDS"; then
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) ${PREVIOUS_IMAGE} -> ${NEW_IMAGE} OK" >> "$HISTORY_FILE"
   echo
   ok "VENUS updated: ${PREVIOUS_IMAGE} -> ${NEW_IMAGE}"
-  echo "  Previous tag: ${PREVIOUS_LABEL}"
+  echo "  Previous image: ${PREVIOUS_IMAGE}"
   echo "  History:      ${HISTORY_FILE}"
   echo "  Status:       ./deploy/status.sh"
   echo "  Rollback:     ${ROLLBACK_CMD}"

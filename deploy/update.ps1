@@ -15,7 +15,8 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$Tag = 'latest',
+  [string]$Tag,
+  [Alias('Image')][string]$ImageRef,
   [switch]$NoBackup,
   [int]$Wait = 180,
   [switch]$Help
@@ -43,13 +44,16 @@ function Show-Usage {
 Usage: ./deploy/update.ps1 [options]
 
 Options:
-  -Tag <tag>    Image tag to deploy (default: latest).
+  -Tag <tag>    Image tag to deploy (default: latest). Tag names only, [A-Za-z0-9._-]+.
                 e.g. 1.2.4, 1.2, sha-abc1234, pr-42-abc1234
+  -Image <ref>  Full image reference to deploy verbatim, e.g.
+                ghcr.io/rxdcodx/venus@sha256:... (digest pinning).
   -NoBackup     Skip the pre-update PostgreSQL dump (not recommended).
   -Wait <sec>   Seconds to wait for /health/live after the update (default 180).
   -Help         Show this help and exit.
 
-The previous image is recorded in backups/deploy-history.log and printed at the end.
+The previous image is recorded in backups/deploy-history.log and printed at the end,
+and every rollback hint reuses the full previous reference (-Image keeps digests intact).
 '@ | Write-Host
 }
 
@@ -90,12 +94,6 @@ function Set-EnvVar {
   [System.IO.File]::WriteAllText($EnvFile, $text, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-function Get-TagOf {
-  param([string]$Image)
-  $index = $Image.LastIndexOf(':')
-  if ($index -lt 0) { return $Image }
-  return $Image.Substring($index + 1)
-}
 
 function Resolve-ApiPort {
   $port = Get-EnvVar 'API_PORT'
@@ -154,14 +152,19 @@ function Invoke-DatabaseBackup {
       Write-Host '  Start the stack first, or pass -NoBackup if you accept the risk.'
       exit 1
     }
-    Write-Step 'postgres container is not running - delegating to scripts/backup.ps1'
-    & $script -Database (Get-EnvVar 'POSTGRES_DB') -User (Get-EnvVar 'POSTGRES_USER') -OutDir $BackupDir
-    if ($LASTEXITCODE -ne 0) {
-      Write-Err 'scripts/backup.ps1 failed - aborting the update (use -NoBackup to override)'
+    $db = Get-EnvVar 'POSTGRES_DB'
+    $user = Get-EnvVar 'POSTGRES_USER'
+    if ([string]::IsNullOrWhiteSpace($db)) { $db = 'autoposter' }
+    if ([string]::IsNullOrWhiteSpace($user)) { $user = 'autoposter' }
+    Write-Step 'postgres container is not running - delegating to scripts/backup.ps1 -Local'
+    try {
+      & $script -Output $file -Database $db -User $user -Local
+    }
+    catch {
+      Write-Err "scripts/backup.ps1 -Local failed: $($_.Exception.Message)"
+      Write-Host '  Aborting the update (use -NoBackup to override).'
       exit 1
     }
-    $file = Get-ChildItem -LiteralPath $BackupDir -Filter '*.dump' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($file) { $file = $file.FullName }
   }
   else {
     Write-Err 'cannot back up: postgres is not running and pg_dump is not available'
@@ -209,9 +212,21 @@ if ($Wait -lt 1) {
   Write-Err '-Wait expects a positive number of seconds'
   exit 1
 }
-if ([string]::IsNullOrWhiteSpace($Tag)) {
-  Write-Err '-Tag requires a value'
+if (-not [string]::IsNullOrWhiteSpace($Tag) -and -not [string]::IsNullOrWhiteSpace($ImageRef)) {
+  Write-Err '-Tag and -Image are mutually exclusive'
   exit 1
+}
+if (-not [string]::IsNullOrWhiteSpace($Tag) -and $Tag -notmatch '^[A-Za-z0-9._-]+$') {
+  Write-Err "-Tag '$Tag' is not a valid tag name (allowed: A-Z a-z 0-9 . _ -)"
+  Write-Host '  For a full reference (registry/repo@sha256:...) use -Image instead.'
+  exit 1
+}
+if (-not [string]::IsNullOrWhiteSpace($ImageRef) -and $ImageRef -match '\s') {
+  Write-Err "-Image must not contain spaces: $ImageRef"
+  exit 1
+}
+if ([string]::IsNullOrWhiteSpace($Tag) -and [string]::IsNullOrWhiteSpace($ImageRef)) {
+  $Tag = 'latest'
 }
 
 Assert-Docker
@@ -227,14 +242,18 @@ Resolve-ApiPort
 
 $previousImage = Get-EnvVar 'VENUS_IMAGE'
 if ([string]::IsNullOrWhiteSpace($previousImage)) { $previousImage = 'venus:local' }
-$newImage = "${RegistryImage}:${Tag}"
 
-if (Test-RegistryImage $previousImage) {
-  $previousLabel = Get-TagOf $previousImage
-  $rollbackCmd = "./deploy/update.ps1 -Tag $previousLabel -NoBackup"
+if (-not [string]::IsNullOrWhiteSpace($ImageRef)) {
+  $newImage = $ImageRef
 }
 else {
-  $previousLabel = $previousImage
+  $newImage = "${RegistryImage}:${Tag}"
+}
+
+if (Test-RegistryImage $previousImage) {
+  $rollbackCmd = "./deploy/update.ps1 -Image '$previousImage' -NoBackup"
+}
+else {
   $rollbackCmd = './deploy/install.ps1 -Local'
 }
 
@@ -275,7 +294,7 @@ if (Wait-ForHealth -LimitSeconds $Wait) {
   Add-Content -LiteralPath $HistoryFile -Value $line
   Write-Host ''
   Write-Ok "VENUS updated: $previousImage -> $newImage"
-  Write-Host "  Previous tag: $previousLabel"
+  Write-Host "  Previous image: $previousImage"
   Write-Host "  History:      $HistoryFile"
   Write-Host '  Status:       ./deploy/status.ps1'
   Write-Host "  Rollback:     $rollbackCmd"
