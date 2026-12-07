@@ -4,7 +4,9 @@
 # arbitrary version, dry-run by default (`push: false`).
 #
 # Tag set for vX.Y.Z:        X.Y.Z, X.Y, X, sha-<sha7>, latest
-# Tag set for vX.Y.Z-rc.1:   X.Y.Z-rc.1, X.Y, X, sha-<sha7>   (no `latest`)
+# Tag set for vX.Y.Z-rc.1:   X.Y.Z-rc.1, sha-<sha7>   (no `latest`, no `X.Y`, no `X`)
+# Pre-release tags collapse onto the full version: metadata-action rewrites every
+# semver pattern to {{version}} for an RC, so `X`/`X.Y` never point at a pre-release.
 # Single image for both compose services (api and migrate): Dockerfile target `final`.
 #
 # Required repository settings:
