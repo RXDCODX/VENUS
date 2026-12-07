@@ -2,12 +2,12 @@
 
 ## Project
 
-Venera: .NET 10 ASP.NET Core API + React 19/Vite SPA that posts Booru content to Telegram via Matoi. Backend projects live under `src/`; top-level `Venera.*` dirs are stale `dotnet new webapi` scaffold (weatherforecast) and are NOT in the solution — ignore them.
+VENUS: .NET 10 ASP.NET Core API + React 19/Vite SPA that posts Booru content to Telegram via Matoi. Backend projects live under `src/`; top-level `VENUS.*` dirs are stale `dotnet new webapi` scaffold (weatherforecast) and are NOT in the solution — ignore them.
 
 ## Layout
 
-- `src/Venera.{Domain,Common,Application,Infrastructure,Api}` — layered backend; `Api` is entrypoint.
-- `tests/Venera.{UnitTests,IntegrationTests}` — xunit; currently no test sources.
+- `src/VENUS.{Domain,Common,Application,Infrastructure,Api}` — layered backend; `Api` is entrypoint.
+- `tests/VENUS.{UnitTests,IntegrationTests}` — xunit; currently no test sources.
 - `web/` — Vite/React frontend. `web/src/api/generated/` is gitignored.
 - `deploy/docker-compose.yml` — postgres, redis, matoi, api, migrate.
 - `scripts/` — dev/ops helpers (`.sh` + `.ps1`), run from repo root; paths resolve automatically.
@@ -15,10 +15,10 @@ Venera: .NET 10 ASP.NET Core API + React 19/Vite SPA that posts Booru content to
 ## Commands
 
 Backend:
-- Restore: `dotnet restore Venera.slnx`
-- Build: `dotnet build Venera.slnx` (or `./scripts/build.sh`)
-- Run API: `./scripts/run-api.sh` (loads `.env`; Debug) or `dotnet run --project src/Venera.Api`
-- Format: `dotnet format Venera.slnx` / `--verify-no-changes` (or `./scripts/lint.sh`)
+- Restore: `dotnet restore VENUS.slnx`
+- Build: `dotnet build VENUS.slnx` (or `./scripts/build.sh`)
+- Run API: `./scripts/run-api.sh` (loads `.env`; Debug) or `dotnet run --project src/VENUS.Api`
+- Format: `dotnet format VENUS.slnx` / `--verify-no-changes` (or `./scripts/lint.sh`)
 
 Frontend (in `web/`):
 - Install: `npm ci` (or `npm install`)
@@ -29,12 +29,12 @@ Frontend (in `web/`):
 
 Tests:
 - All: `./scripts/test.sh` (`--unit-only`, `--integration-only`, `--frontend-only`, `--filter <expr>`, `--start-infra`, `--coverage`)
-- Single unit test: `dotnet test tests/Venera.UnitTests/Venera.UnitTests.csproj --filter "FullyQualifiedName~MyTest"`
+- Single unit test: `dotnet test tests/VENUS.UnitTests/VENUS.UnitTests.csproj --filter "FullyQualifiedName~MyTest"`
 - Integration tests need Postgres + Redis: `./scripts/test.sh --integration-only --start-infra`, or set `DATABASE__CONNECTIONSTRING=Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter` and `REDIS__CONNECTION=localhost:6379`.
 
 Migrations:
 - Script: `./scripts/migrate.sh --action add --name X` (`update`/`bundle`/`remove`/`script`)
-- Direct: `dotnet ef migrations add X --project src/Venera.Infrastructure --startup-project src/Venera.Api --output-dir Data/Migrations`; `dotnet ef database update ...`
+- Direct: `dotnet ef migrations add X --project src/VENUS.Infrastructure --startup-project src/VENUS.Api --output-dir Data/Migrations`; `dotnet ef database update ...`
 - Requires the `dotnet-ef` global tool. `DesignTimeDbContextFactory` reads `DATABASE__CONNECTIONSTRING` or defaults to localhost.
 
 Infra:

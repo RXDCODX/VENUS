@@ -34,14 +34,14 @@ fi
 if [ "$UNIT" = true ] || [ "$INTEGRATION" = true ]; then
   if [ "$UNIT" = true ]; then
     step "Testing unit tests"
-    args=(test tests/Venera.UnitTests/Venera.UnitTests.csproj -c "$CONFIG")
+    args=(test tests/VENUS.UnitTests/VENUS.UnitTests.csproj -c "$CONFIG")
     [ -n "$FILTER" ] && args+=(--filter "$FILTER")
     [ "$COVERAGE" = true ] && args+=(--collect "XPlat Code Coverage")
     run dotnet "${args[@]}"
   fi
   if [ "$INTEGRATION" = true ]; then
     step "Testing integration tests"
-    args=(test tests/Venera.IntegrationTests/Venera.IntegrationTests.csproj -c "$CONFIG")
+    args=(test tests/VENUS.IntegrationTests/VENUS.IntegrationTests.csproj -c "$CONFIG")
     [ -n "$FILTER" ] && args+=(--filter "$FILTER")
     [ "$COVERAGE" = true ] && args+=(--collect "XPlat Code Coverage")
     run dotnet "${args[@]}"

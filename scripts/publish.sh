@@ -20,7 +20,7 @@ rm -rf "$OUTPUT"; mkdir -p "$OUTPUT"
 
 if [ "$BACKEND" = true ]; then
   step "Publishing API ($CONFIG)"
-  run dotnet publish src/Venera.Api/Venera.Api.csproj -c "$CONFIG" -o "$OUTPUT/api" /p:UseAppHost=false
+  run dotnet publish src/VENUS.Api/VENUS.Api.csproj -c "$CONFIG" -o "$OUTPUT/api" /p:UseAppHost=false
 fi
 
 if [ "$FRONTEND" = true ]; then
@@ -32,9 +32,9 @@ fi
 
 if [ "$DOCKER" = true ]; then
   require docker
-  step "Building Docker image venera:$TAG"
-  run docker build -t "venera:$TAG" .
+  step "Building Docker image venus:$TAG"
+  run docker build -t "venus:$TAG" .
 fi
 
 ok "Published to $OUTPUT"
-[ "$DOCKER" = true ] && ok "Docker image venera:$TAG built"
+[ "$DOCKER" = true ] && ok "Docker image venus:$TAG built"

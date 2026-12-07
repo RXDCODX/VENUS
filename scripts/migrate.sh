@@ -3,8 +3,8 @@ set -euo pipefail
 source "$(dirname "$0")/_common.sh"
 cd_root
 
-ACTION="update"; NAME=""; PROJECT="src/Venera.Infrastructure/Venera.Infrastructure.csproj"
-STARTUP="src/Venera.Api/Venera.Api.csproj"; OUTDIR="Data/Migrations"; OUTPUT="efbundle"
+ACTION="update"; NAME=""; PROJECT="src/VENUS.Infrastructure/VENUS.Infrastructure.csproj"
+STARTUP="src/VENUS.Api/VENUS.Api.csproj"; OUTDIR="Data/Migrations"; OUTPUT="efbundle"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --action) ACTION="$2"; shift 2 ;;

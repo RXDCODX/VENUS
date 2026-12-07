@@ -15,7 +15,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen flex bg-slate-950 text-slate-100">
       <aside className="w-56 bg-slate-900 border-r border-slate-800 p-4 flex flex-col">
-        <div className="text-lg font-semibold mb-6">Venera</div>
+        <div className="text-lg font-semibold mb-6">VENUS</div>
         <nav className="flex-1 space-y-1">
           {nav.map((n) => (
             <NavLink

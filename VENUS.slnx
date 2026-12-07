@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VENUS.Api/VENUS.Api.csproj" />
+    <Project Path="src/VENUS.Application/VENUS.Application.csproj" />
+    <Project Path="src/VENUS.Common/VENUS.Common.csproj" />
+    <Project Path="src/VENUS.Domain/VENUS.Domain.csproj" />
+    <Project Path="src/VENUS.Infrastructure/VENUS.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VENUS.IntegrationTests/VENUS.IntegrationTests.csproj" />
+    <Project Path="tests/VENUS.UnitTests/VENUS.UnitTests.csproj" />
+  </Folder>
+</Solution>

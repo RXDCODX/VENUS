@@ -14,9 +14,9 @@ Set-Location $RepoRoot
 if ($Backend) {
     Write-Step "Checking .NET formatting"
     if ($Fix) {
-        Invoke-Checked "dotnet" @("format", "Venera.slnx")
+        Invoke-Checked "dotnet" @("format", "VENUS.slnx")
     } else {
-        Invoke-Checked "dotnet" @("format", "Venera.slnx", "--verify-no-changes")
+        Invoke-Checked "dotnet" @("format", "VENUS.slnx", "--verify-no-changes")
     }
 }
 

@@ -1,6 +1,6 @@
 # Deployment
 
-This guide covers deploying Venera (ASP.NET Core API + React SPA) with Docker Compose, and notes for manual deployment.
+This guide covers deploying VENUS (ASP.NET Core API + React SPA) with Docker Compose, and notes for manual deployment.
 
 ## Architecture
 
@@ -81,13 +81,13 @@ For production-stable releases, prefer an explicit migration step before rolling
 ```bash
 # apply migrations from source
 dotnet ef database update \
-  --project src/Venera.Infrastructure \
-  --startup-project src/Venera.Api
+  --project src/VENUS.Infrastructure \
+  --startup-project src/VENUS.Api
 
 # or build a migration bundle
 dotnet ef migrations bundle \
-  --project src/Venera.Infrastructure \
-  --startup-project src/Venera.Api \
+  --project src/VENUS.Infrastructure \
+  --startup-project src/VENUS.Api \
   -o efbundle
 ./efbundle --connection "Host=...;Database=...;Username=...;Password=..."
 ```
@@ -103,7 +103,7 @@ Example Nginx location:
 ```nginx
 server {
     listen 443 ssl http2;
-    server_name venera.example.com;
+    server_name venus.example.com;
 
     # ssl_certificate / ssl_certificate_key ...
 
@@ -129,7 +129,7 @@ Notes:
 
 ```bash
 # Backend + frontend publish
-dotnet publish src/Venera.Api/Venera.Api.csproj -c Release -o ./publish/api
+dotnet publish src/VENUS.Api/VENUS.Api.csproj -c Release -o ./publish/api
 
 cd web
 npm ci
@@ -153,7 +153,7 @@ DATABASE__CONNECTIONSTRING="Host=...;Database=autoposter;Username=...;Password=.
 REDIS__CONNECTION="..." \
 MATOI__BASEURL="..." \
 TELEGRAM__BOTTOKEN="..." \
-dotnet Venera.Api.dll
+dotnet VENUS.Api.dll
 ```
 
 Run under a process manager (systemd, Windows Service, IIS hosting model if adapted, etc.).

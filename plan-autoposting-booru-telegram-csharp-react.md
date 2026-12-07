@@ -115,20 +115,20 @@
 ```text
 repo/
 ├── src/
-│   ├── Venera.Api/            # ASP.NET Core host: контроллеры, middleware,
+│   ├── VENUS.Api/            # ASP.NET Core host: контроллеры, middleware,
 │   │                                   # DI-композиция, wwwroot (build SPA), Program.cs
-│   ├── Venera.Application/     # сервисы и интерфейсы: конфигурации, публикация,
+│   ├── VENUS.Application/     # сервисы и интерфейсы: конфигурации, публикация,
 │   │                                   # discovery, слоты CRON, fallback, rate limit
-│   ├── Venera.Domain/         # сущности, enum'ы, переходы статусов, инварианты
-│   ├── Venera.Infrastructure/ # EF Core DbContext и миграции, MatoiClient,
+│   ├── VENUS.Domain/         # сущности, enum'ы, переходы статусов, инварианты
+│   ├── VENUS.Infrastructure/ # EF Core DbContext и миграции, MatoiClient,
 │   │                                   # TelegramClient, media downloader, Quartz setup,
 │   │                                   # Redis, Identity stores
-│   └── Venera.Common/         # Result-типы, коды ошибок, IClock, утилиты
+│   └── VENUS.Common/         # Result-типы, коды ошибок, IClock, утилиты
 ├── web/                                # React SPA (см. 3.2)
 ├── tests/
-│   ├── Venera.UnitTests/
-│   ├── Venera.IntegrationTests/   # Testcontainers PG/Redis + WebApplicationFactory
-│   └── Venera.E2E/               # опционально, Playwright
+│   ├── VENUS.UnitTests/
+│   ├── VENUS.IntegrationTests/   # Testcontainers PG/Redis + WebApplicationFactory
+│   └── VENUS.E2E/               # опционально, Playwright
 ├── deploy/                             # compose-файлы, backup-скрипты, runbooks
 ├── docs/                               # ADR, инструкции
 └── .github/workflows/                  # CI

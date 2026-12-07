@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/_common.sh"
 cd_root
 
-OUTPUT=""; CONTAINER="venera-postgres-1"; DATABASE="autoposter"; USER="autoposter"; LOCAL=false
+OUTPUT=""; CONTAINER="venus-postgres-1"; DATABASE="autoposter"; USER="autoposter"; LOCAL=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --output) OUTPUT="$2"; shift 2 ;;

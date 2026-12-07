@@ -31,8 +31,8 @@ if ($StartInfra) {
 
 if ($Unit -or $Integration) {
     $projects = @()
-    if ($Unit) { $projects += "tests/Venera.UnitTests/Venera.UnitTests.csproj" }
-    if ($Integration) { $projects += "tests/Venera.IntegrationTests/Venera.IntegrationTests.csproj" }
+    if ($Unit) { $projects += "tests/VENUS.UnitTests/VENUS.UnitTests.csproj" }
+    if ($Integration) { $projects += "tests/VENUS.IntegrationTests/VENUS.IntegrationTests.csproj" }
 
     foreach ($proj in $projects) {
         Write-Step "Testing $proj"

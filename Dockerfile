@@ -11,18 +11,18 @@ RUN npm run build
 # --- .NET build ---
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY Venera.slnx ./
+COPY VENUS.slnx ./
 COPY global.json* ./
-COPY src/Venera.Domain/Venera.Domain.csproj src/Venera.Domain/
-COPY src/Venera.Common/Venera.Common.csproj src/Venera.Common/
-COPY src/Venera.Application/Venera.Application.csproj src/Venera.Application/
-COPY src/Venera.Infrastructure/Venera.Infrastructure.csproj src/Venera.Infrastructure/
-COPY src/Venera.Api/Venera.Api.csproj src/Venera.Api/
-COPY tests/Venera.UnitTests/Venera.UnitTests.csproj tests/Venera.UnitTests/
-COPY tests/Venera.IntegrationTests/Venera.IntegrationTests.csproj tests/Venera.IntegrationTests/
-RUN dotnet restore Venera.slnx
+COPY src/VENUS.Domain/VENUS.Domain.csproj src/VENUS.Domain/
+COPY src/VENUS.Common/VENUS.Common.csproj src/VENUS.Common/
+COPY src/VENUS.Application/VENUS.Application.csproj src/VENUS.Application/
+COPY src/VENUS.Infrastructure/VENUS.Infrastructure.csproj src/VENUS.Infrastructure/
+COPY src/VENUS.Api/VENUS.Api.csproj src/VENUS.Api/
+COPY tests/VENUS.UnitTests/VENUS.UnitTests.csproj tests/VENUS.UnitTests/
+COPY tests/VENUS.IntegrationTests/VENUS.IntegrationTests.csproj tests/VENUS.IntegrationTests/
+RUN dotnet restore VENUS.slnx
 COPY . .
-RUN dotnet publish src/Venera.Api/Venera.Api.csproj -c Release -o /app/publish /p:UseAppHost=false
+RUN dotnet publish src/VENUS.Api/VENUS.Api.csproj -c Release -o /app/publish /p:UseAppHost=false
 COPY --from=web-build /src/web/dist /app/publish/wwwroot
 
 # --- Migration bundle ---
@@ -31,13 +31,13 @@ COPY --from=web-build /src/web/dist /app/publish/wwwroot
 # WORKDIR /src
 # RUN dotnet tool install --global dotnet-ef --version 10.* || true
 # ENV PATH="$PATH:/root/.dotnet/tools"
-# RUN dotnet ef migrations bundle --project src/Venera.Infrastructure --startup-project src/Venera.Api -o /app/efbundle
+# RUN dotnet ef migrations bundle --project src/VENUS.Infrastructure --startup-project src/VENUS.Api -o /app/efbundle
 # ENTRYPOINT ["/app/efbundle"]
 
 # For now, migrations are applied by the API on startup when APP__AutoMigrate=true (or in Development).
 FROM final AS migrate
 ENV APP__AutoMigrate=true
-ENTRYPOINT ["dotnet", "Venera.Api.dll"]
+ENTRYPOINT ["dotnet", "VENUS.Api.dll"]
 
 # --- Runtime ---
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
@@ -45,4 +45,4 @@ WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 COPY --from=build /app/publish .
-ENTRYPOINT ["dotnet", "Venera.Api.dll"]
+ENTRYPOINT ["dotnet", "VENUS.Api.dll"]

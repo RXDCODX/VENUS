@@ -6,8 +6,8 @@ param(
     [ValidateSet("add", "update", "bundle", "remove", "script")]
     [string]$Action = "update",
     [string]$Name = "",
-    [string]$Project = "src/Venera.Infrastructure/Venera.Infrastructure.csproj",
-    [string]$Startup = "src/Venera.Api/Venera.Api.csproj",
+    [string]$Project = "src/VENUS.Infrastructure/VENUS.Infrastructure.csproj",
+    [string]$Startup = "src/VENUS.Api/VENUS.Api.csproj",
     [string]$OutputDir = "Data/Migrations",
     [string]$Output = "efbundle"
 )

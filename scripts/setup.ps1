@@ -31,7 +31,7 @@ if (-not $SkipEnv) {
 
 if (-not $SkipInstall) {
     Write-Step "Restoring .NET solution"
-    Invoke-Checked "dotnet" @("restore", "Venera.slnx")
+    Invoke-Checked "dotnet" @("restore", "VENUS.slnx")
 
     Write-Step "Installing frontend dependencies"
     Push-Location (Join-Path $RepoRoot "web")

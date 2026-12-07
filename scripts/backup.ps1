@@ -4,7 +4,7 @@ Backup PostgreSQL database (via docker exec or local pg_dump).
 #>
 param(
     [string]$Output = "",
-    [string]$Container = "venera-postgres-1",
+    [string]$Container = "venus-postgres-1",
     [string]$Database = "autoposter",
     [string]$User = "autoposter",
     [switch]$Local
