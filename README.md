@@ -25,6 +25,8 @@ Copy `.env.example` to `.env` and fill required values (Telegram token, Matoi, a
 
 ## Deployment
 
+See [deploy/README.md](deploy/README.md) for the self-contained deployment kit (compose stack, published `ghcr.io/rxdcodx/venus` images, install/update/status scripts, HTTPS and backups).
+
 See [docs/deployment.md](docs/deployment.md) for Docker Compose deployment, manual/bare-metal setup, migrations, reverse proxy/HTTPS, backups, and operational checks.
 
 ## Status

@@ -1,0 +1,47 @@
+# Git / CI metadata
+.git
+.gitignore
+.github
+
+# Editors and IDEs
+.vs
+.vscode
+.idea
+*.user
+*.suo
+*.DotSettings.user
+
+# Secrets and local env files (never bake secrets into an image)
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+**/appsettings.Development.Secrets.json
+
+# Build output
+**/bin
+**/obj
+**/publish
+web/node_modules
+web/dist
+web/.vite
+web/coverage
+web/src/api/generated
+
+# Docs, helper scripts and planning notes are not needed inside the image
+docs
+scripts
+plan-*.md
+*.md
+!README.md
+
+# Test and coverage artifacts
+TestResults
+coverage
+*.trx
+*.efbundle
+
+# OS noise
+Thumbs.db
+.DS_Store
