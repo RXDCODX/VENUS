@@ -15,6 +15,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 COMPOSE_FILE="$SCRIPT_DIR/docker-compose.yml"
 ENV_FILE="$REPO_ROOT/.env"
 REGISTRY_IMAGE="ghcr.io/rxdcodx/venus"
+API_PORT="8080"
 HEALTH_URL="http://localhost:8080/health/live"
 BACKUP_DIR="${VENUS_BACKUP_DIR:-$REPO_ROOT/backups}"
 HISTORY_FILE="$BACKUP_DIR/deploy-history.log"
@@ -39,6 +40,7 @@ Options:
   --help         Show this help and exit.
 
 The previous image is recorded in backups/deploy-history.log and printed at the end.
+Health probe: http://localhost:<API_PORT from .env>/health/live
 EOF
 }
 
@@ -91,6 +93,16 @@ is_registry_image() {
     *.*:*) return 0 ;;
   esac
   return 1
+}
+
+resolve_api_port() {
+  local port
+  port="$(get_env_var API_PORT)"
+  case "$port" in
+    ''|*[!0-9]*) port="8080" ;;
+  esac
+  API_PORT="$port"
+  HEALTH_URL="http://localhost:${API_PORT}/health/live"
 }
 
 backup_database() {
@@ -182,6 +194,8 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+
+resolve_api_port
 
 PREVIOUS_IMAGE="$(get_env_var VENUS_IMAGE)"
 [ -n "$PREVIOUS_IMAGE" ] || PREVIOUS_IMAGE="venus:local"

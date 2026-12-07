@@ -17,6 +17,7 @@ COMPOSE_FILE="$SCRIPT_DIR/docker-compose.yml"
 ENV_FILE="$REPO_ROOT/.env"
 ENV_EXAMPLE="$REPO_ROOT/.env.example"
 REGISTRY_IMAGE="ghcr.io/rxdcodx/venus"
+API_PORT="8080"
 HEALTH_URL="http://localhost:8080/health/live"
 DEFAULT_WAIT=180
 
@@ -41,6 +42,7 @@ Options:
   --help           Show this help and exit.
 
 Compose file: deploy/docker-compose.yml   Env file: .env (repo root)
+Health probe: http://localhost:<API_PORT from .env>/health/live
 EOF
 }
 
@@ -140,6 +142,16 @@ is_registry_image() {
   return 1
 }
 
+resolve_api_port() {
+  local port
+  port="$(get_env_var API_PORT)"
+  case "$port" in
+    ''|*[!0-9]*) port="8080" ;;
+  esac
+  API_PORT="$port"
+  HEALTH_URL="http://localhost:${API_PORT}/health/live"
+}
+
 probe_health() {
   if command -v curl >/dev/null 2>&1; then
     curl -fsS --max-time 3 "$HEALTH_URL" >/dev/null 2>&1 || return 1
@@ -200,6 +212,7 @@ elif [ "$LOCAL" = true ]; then
 fi
 
 check_placeholders
+resolve_api_port
 
 IMAGE="$(get_env_var VENUS_IMAGE)"
 [ -n "$IMAGE" ] || IMAGE="venus:local"
@@ -249,7 +262,7 @@ fi
 
 echo
 ok "VENUS is running with image ${IMAGE}"
-echo "  Open:     http://localhost:8080  (replace localhost with this machine's host name/IP)"
+echo "  Open:     http://localhost:${API_PORT}  (replace localhost with this machine's host name/IP)"
 echo "  Login:    $(get_env_var ADMIN_BOOTSTRAP_USERNAME) - password from ADMIN_BOOTSTRAP_PASSWORD in .env"
 echo "  Status:   ./deploy/status.sh"
 echo "  Logs:     docker compose --env-file .env -f deploy/docker-compose.yml logs -f api"
