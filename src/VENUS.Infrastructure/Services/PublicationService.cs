@@ -1,12 +1,13 @@
 using System.Text.Json;
 using VENUS.Application.DTOs;
-using VENUS.Application.Matoi;
+using VENUS.Application.Providers;
 using VENUS.Application.Services;
 using VENUS.Application.Telegram;
 using VENUS.Common;
 using VENUS.Domain.Entities;
 using VENUS.Domain.Enums;
 using VENUS.Infrastructure.Data;
+using VENUS.Infrastructure.Providers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -21,15 +22,16 @@ public sealed class PublicationService : IPublicationService
 {
     private readonly AppDbContext _db;
     private readonly AppClock _clock;
-    private readonly IMatoiClient _matoi;
+    private readonly IProviderRegistry _registry;
+    private readonly IMediaFetcher _mediaFetcher;
     private readonly ITelegramClient _telegram;
     private readonly ILogger<PublicationService> _logger;
     private readonly IConfiguration _config;
     private readonly string _instanceId;
 
-    public PublicationService(AppDbContext db, AppClock clock, IMatoiClient matoi, ITelegramClient telegram, ILogger<PublicationService> logger, IConfiguration config)
+    public PublicationService(AppDbContext db, AppClock clock, IProviderRegistry registry, IMediaFetcher mediaFetcher, ITelegramClient telegram, ILogger<PublicationService> logger, IConfiguration config)
     {
-        _db = db; _clock = clock; _matoi = matoi; _telegram = telegram; _logger = logger; _config = config;
+        _db = db; _clock = clock; _registry = registry; _mediaFetcher = mediaFetcher; _telegram = telegram; _logger = logger; _config = config;
         _instanceId = config["APP:INSTANCE_ID"] is { Length: > 0 } id ? id : Environment.MachineName + "-" + Environment.ProcessId;
     }
 
@@ -147,20 +149,31 @@ public sealed class PublicationService : IPublicationService
 
         var created = 0;
         var page = config.SearchPageCursor <= 0 ? 1 : config.SearchPageCursor;
+        var tags = SplitTags(config.TagsQuery);
+        var allowedRatings = config.AllowedRatings.ToHashSet();
         foreach (var provider in providers)
         {
-            var search = await _matoi.SearchPostsAsync(provider, config.TagsQuery, 20, page, false, ct);
-            if (search.State == MatoiSearchState.RateLimited)
+            // A configured key without a registered adapter is reported once per run and then skipped, not fatal.
+            if (!_registry.Contains(provider))
+            {
+                _logger.LogWarning("Provider key '{ProviderKey}' is not registered in the provider catalog; skipping it", provider);
+                await UpsertProviderHealth(provider, false, "provider_not_registered", "Provider key is not registered in the provider catalog", null, ct);
+                continue;
+            }
+
+            var query = new ProviderQuery(tags, 20, $"page:{page}", false, allowedRatings, config.UnknownRatingPolicy);
+            var search = await _registry.Get(provider).SearchAsync(query, ct);
+            if (search.State == ProviderSearchState.RateLimited)
             {
                 await UpsertProviderHealth(provider, false, "rate_limited", search.ErrorMessage, search.RetryAfterSeconds, ct);
                 continue;
             }
-            if (search.State == MatoiSearchState.Unauthorized)
+            if (search.State == ProviderSearchState.Unauthorized)
             {
                 await UpsertProviderHealth(provider, false, "unauthorized", search.ErrorMessage, null, ct);
                 break;
             }
-            if (search.State != MatoiSearchState.Success)
+            if (search.State != ProviderSearchState.Success)
             {
                 await UpsertProviderHealth(provider, false, search.ErrorCode ?? search.State.ToString(), search.ErrorMessage, null, ct);
                 continue;
@@ -170,33 +183,15 @@ public sealed class PublicationService : IPublicationService
             foreach (var post in search.Posts)
             {
                 if (created + activeQueue >= config.MaxQueueSize) break;
-                if (string.IsNullOrWhiteSpace(post.Id)) continue;
-                var rating = ConfigService.NormalizeRating(post.Rating, provider);
-                if (!IsRatingAllowed(rating, config.AllowedRatings, config.UnknownRatingPolicy)) continue;
 
-                var candidate = await _db.PostCandidates.FirstOrDefaultAsync(c => c.ProviderKey == provider && c.ExternalPostId == post.Id!, ct);
+                var mapped = ProviderPostMapper.ToCandidate(post, _clock.Now);
+                if (mapped is null) continue;
+                if (!IsRatingAllowed(mapped.RatingNormalized, config.AllowedRatings, config.UnknownRatingPolicy)) continue;
+
+                var candidate = await _db.PostCandidates.FirstOrDefaultAsync(c => c.ProviderKey == mapped.ProviderKey && c.ExternalPostId == mapped.ExternalPostId, ct);
                 if (candidate == null)
                 {
-                    candidate = new PostCandidate
-                    {
-                        Id = Guid.NewGuid(),
-                        ProviderKey = provider,
-                        ExternalPostId = post.Id!,
-                        FileUrl = post.FileUrl,
-                        PreviewUrl = post.PreviewUrl ?? post.MatoiPreviewUrl,
-                        SampleUrl = post.SampleUrl ?? post.MatoiSampleUrl,
-                        MatoiFileUrl = post.MatoiFileUrl,
-                        SourceUrl = post.Source ?? post.Link,
-                        FileName = post.Image,
-                        RatingRaw = post.Rating,
-                        RatingNormalized = rating,
-                        Score = post.Score,
-                        Tags = post.NormalizedTags(),
-                        Status = CandidateStatus.Ready,
-                        FirstSeenAt = _clock.Now,
-                        LastSeenAt = _clock.Now,
-                        MetadataJson = JsonSerializer.Serialize(new { post.Link })
-                    };
+                    candidate = mapped;
                     _db.PostCandidates.Add(candidate);
                 }
                 else
@@ -338,7 +333,7 @@ RETURNING p.id;";
         try
         {
             var maxBytes = _config.GetValue<long?>("MEDIA:MAXBYTES") ?? 10_485_760;
-            using var media = await _matoi.OpenMediaAsync(uri, maxBytes, ct);
+            using var media = await _mediaFetcher.OpenAsync(uri, MediaLimits.ImageOnly(maxBytes), ct);
             if (!media.Success || media.Stream == null)
             {
                 await FinalizeAttempt(pub, attempt, false, null, new TelegramErrorInfo(TelegramErrorCategory.BadMedia, null, media.ErrorCode, media.ErrorMessage ?? "Failed to download media", null, true), ct);
@@ -498,6 +493,12 @@ RETURNING p.id;";
         if (rating == ImageRating.Unknown) return policy == UnknownRatingPolicy.Allow;
         return allowed.Contains(rating);
     }
+
+    /// <summary>Free-text tag query to the token list the provider port expects.</summary>
+    private static List<string> SplitTags(string? query)
+        => string.IsNullOrWhiteSpace(query)
+            ? []
+            : query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     private AuditEvent Audit(string? userId, string action, string entityType, string? entityId, object? details)
         => new() { Id = Guid.NewGuid(), UserId = userId, Action = action, EntityType = entityType, EntityId = entityId, DetailsJson = details == null ? null : JsonSerializer.Serialize(details), CreatedAt = _clock.Now };
