@@ -13,6 +13,9 @@ either from the published image (`ghcr.io/rxdcodx/venus`) or from source.
 
 All script commands in this guide assume the repository root as the working directory.
 
+> Русская версия этого гайда (акцент на «поднять стенд и тестировать»):
+> [README.ru.md](README.ru.md).
+
 ## What gets deployed
 
 ```
