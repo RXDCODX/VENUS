@@ -1,4 +1,5 @@
 using VENUS.Application.Matoi;
+using VENUS.Application.Providers;
 using VENUS.Application.Services;
 using VENUS.Application.Telegram;
 using VENUS.Common;
@@ -6,6 +7,7 @@ using VENUS.Infrastructure.Data;
 using VENUS.Infrastructure.Identity;
 using VENUS.Infrastructure.Jobs;
 using VENUS.Infrastructure.Matoi;
+using VENUS.Infrastructure.Providers;
 using VENUS.Infrastructure.Services;
 using VENUS.Infrastructure.Telegram;
 using Microsoft.AspNetCore.Identity;
@@ -65,6 +67,11 @@ public static class DependencyInjection
                 options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(30);
                 options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
             });
+
+        // Providers. Scoped rather than singleton because IMatoiClient is a typed HttpClient (transient);
+        // capturing it from a singleton would create a captive dependency.
+        services.AddScoped<IMediaFetcher, MatoiMediaFetcher>();
+        services.AddScoped<IProviderRegistry, ProviderRegistry>();
 
         // Telegram - NO automatic resilience retry (delivery unknown risk)
         services.Configure<TelegramOptions>(configuration.GetSection("TELEGRAM"));
