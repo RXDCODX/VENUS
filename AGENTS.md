@@ -22,7 +22,7 @@ VENUS — сервис автопостинга: ASP.NET Core (.NET 10) API на
 - `docs/` — архитектура, деплой, runbook, планы; `.qa/` — тест-план.
 - `.opencode/skills/` — skills (см. раздел Skills).
 
-Каталоги верхнего уровня `VENUS.*` (`VENUS.Api`, `VENUS.Domain`, ...) — устаревший скаффолд `dotnet new webapi` с weatherforecast. В `VENUS.slnx` их нет, в работе они не участвуют: не переносить из них код и не чинить их.
+В корне репозитория нет каталогов `VENUS.*`: реальные проекты лежат в `src/` и `tests/`. Если в рабочем каталоге появится `VENUS.Api/`, `VENUS.Domain/` и подобные каталоги рядом с `src/` — это устаревший скаффолд `dotnet new webapi` с weatherforecast: в `VENUS.slnx` его нет, код оттуда не переносить и не чинить.
 
 ## Быстрый старт и команды
 
@@ -161,5 +161,5 @@ Skills лежат только в `.opencode/skills/`; зеркала для mim
 При расхождении верить коду и конфигурации: `VENUS.slnx`, `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `.config/dotnet-tools.json`, `global.json`, `Dockerfile`, `deploy/docker-compose.yml`, `src/**/appsettings*.json`, `.github/workflows/*`, `scripts/*`.
 
 - `docs/plans/*` — планы и предложения; API, схему БД и поведение не задают.
-- Каталоги верхнего уровня `VENUS.*` — устаревший скаффолд `dotnet new webapi`, в решение не входят.
+- Каталоги `VENUS.*` в корне (если такие появятся) — устаревший скаффолд `dotnet new webapi`, в решение не входят.
 - Этот файл описывает состояние репозитория; при изменении команд, гейтов или структуры обновлять его в том же PR.
