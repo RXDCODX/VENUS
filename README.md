@@ -4,7 +4,8 @@ Service for automated image posting from Booru sites to Telegram channels via [M
 
 - **Backend:** .NET 10, ASP.NET Core, EF Core, PostgreSQL, Quartz.NET, Redis
 - **Frontend:** React 19, TypeScript, Vite, TanStack Query
-- **Plan:** see `plan-autoposting-booru-telegram-csharp-react.md`
+- **Plan:** see [docs/plans/autoposting-booru-telegram-csharp-react.md](docs/plans/autoposting-booru-telegram-csharp-react.md)
+- **Docs:** see [docs/README.md](docs/README.md) for the documentation index and [.qa/test-plan.md](.qa/test-plan.md) for the test plan
 
 ## Quick start (dev)
 

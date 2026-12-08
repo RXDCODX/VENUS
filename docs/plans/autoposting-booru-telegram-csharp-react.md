@@ -3,7 +3,7 @@
 > **Тип документа:** технический план реализации / расширенное ТЗ
 > **Стек:** .NET 10 (LTS), ASP.NET Core Web API, EF Core 10 + Npgsql + NodaTime, PostgreSQL 17, Quartz.NET (ADO JobStore, clustering), Redis (StackExchange.Redis), ASP.NET Core Identity, React 19 + TypeScript + Vite, TanStack Query, shadcn/ui + Tailwind, Swashbuckle OpenAPI, xUnit + WireMock.Net + Testcontainers for .NET, Docker Compose.
 > **Цель:** надёжный сервис, который получает изображения из нескольких Booru-источников через Matoi, фильтрует их по тегам и рейтингу, ставит в очередь и публикует в Telegram-каналы по CRON-расписанию.
-> **Происхождение:** переработка Java-плана `plan-autoposting-booru-telegram.md` на стек C# + React. Предметная логика (очередь, дедупликация, статусы, обработка ошибок) сохранена; архитектура фронтенда, авторизация и инфраструктура переработаны под SPA.
+> **Происхождение:** переработка Java-плана `autoposting-booru-telegram.md` на стек C# + React. Предметная логика (очередь, дедупликация, статусы, обработка ошибок) сохранена; архитектура фронтенда, авторизация и инфраструктура переработаны под SPA.
 
 ---
 
