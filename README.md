@@ -6,6 +6,7 @@ Service for automated image posting from Booru sites to Telegram channels via [M
 - **Frontend:** React 19, TypeScript, Vite, TanStack Query
 - **Plan:** see [docs/plans/autoposting-booru-telegram-csharp-react.md](docs/plans/autoposting-booru-telegram-csharp-react.md)
 - **Docs:** see [docs/README.md](docs/README.md) for the documentation index and [.qa/test-plan.md](.qa/test-plan.md) for the test plan
+- **Agent rules:** see [AGENTS.md](AGENTS.md) for commands, layout, invariants and the pre-push gate
 
 ## Quick start (dev)
 
