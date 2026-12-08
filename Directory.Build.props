@@ -16,9 +16,11 @@
          не публикуются. Флаг общий: библиотекам он не мешает. -->
     <IsPackable>false</IsPackable>
     <!--
-      Версия сборки по умолчанию — для локальной разработки. Релизные образы
-      переопределяют её через `-p:Version=...`; InformationalVersion SDK
-      собирает из Version + SourceRevisionId, поэтому версия видна в /health.
+      Версия сборки по умолчанию — только для локальной сборки. `Dockerfile`
+      публикует приложение без `-p:Version`, поэтому в образе она остаётся
+      такой же; фактическая версия образа фиксируется OCI-label'ом из
+      build-arg `VERSION` (см. `.github/workflows/ci.yml` и `release.yml`).
+      Health-эндпоинты версию не отдают.
     -->
     <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
   </PropertyGroup>

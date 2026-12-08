@@ -109,8 +109,10 @@ PowerShell-эквивалент — `.\scripts\test.ps1`: `-Unit`, `-Integration
 ./scripts/test.sh --integration-only --start-infra
 ```
 
-Скрипт вызывает `./scripts/infra-up.sh` (docker compose: `postgres`, `redis`) и
-экспортирует `DATABASE__CONNECTIONSTRING=Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter`
+Скрипт вызывает `./scripts/infra-up.sh` (docker compose: `postgres`, `redis`),
+идемпотентно создаёт базу `autoposter_test` в контейнере postgres, если её ещё
+нет, и экспортирует
+`DATABASE__CONNECTIONSTRING=Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter`
 и `REDIS__CONNECTION=localhost:6379`. Если запускаешь `dotnet test` напрямую,
 выставь эти две переменные сам — иначе интеграционный тест не найдёт базу.
 

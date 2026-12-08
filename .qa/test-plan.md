@@ -7,7 +7,7 @@
 - `tests/VENUS.UnitTests` и `tests/VENUS.IntegrationTests` содержат только `.csproj`. Ни одного `.cs` файла нет, и ни один из этих проектов не ссылается на проекты решения — `ProjectReference` на `VENUS.*` придётся добавлять вместе с первым тестом.
 - `dotnet test tests/VENUS.UnitTests/VENUS.UnitTests.csproj -c Release` завершается с кодом 0 и сообщением «нет доступных тестов». `./scripts/test.sh` по той же причине зелёный. Зелёный прогон сейчас ничего не доказывает и не является подтверждением работоспособности.
 - В `web/package.json` нет скрипта `test`, поэтому `scripts/test.sh` печатает «No frontend test script found; skipping». Проверка фронтенда сейчас — это `npm run build` (`tsc -b && vite build`), то есть только типы и сборка.
-- CI-шаги тестов не блокирующие, так что отсутствие тестов не ломает пайплайн.
+- Бэкендовый шаг тестов в CI (`dotnet test -c Release --no-build`) блокирующий: `|| true` у него нет. Но тестов ноль, поэтому шаг проходит вхолостую и ничего не доказывает. Неблокирующий только фронтовый `npm test -- --run || true` (скрипта `test` в `web/package.json` нет).
 
 Ниже нет ни одного пункта «уже покрыто»: покрывать нечего, всё перечисленное — план.
 
@@ -32,14 +32,14 @@
 
 ```bash
 ./scripts/test.sh --unit-only                     # tests/VENUS.UnitTests
-./scripts/test.sh --integration-only --start-infra # поднимает postgres+redis, ставит autoposter_test
+./scripts/test.sh --integration-only --start-infra # поднимает postgres+redis и создаёт autoposter_test
 ./scripts/test.sh --filter "FullyQualifiedName~CronHelper"
 ./scripts/test.sh --coverage                      # --collect "XPlat Code Coverage"
 ```
 
 Одиночный тест: `dotnet test tests/VENUS.UnitTests/VENUS.UnitTests.csproj --filter "FullyQualifiedName~CronHelper"`.
 
-`--start-infra` поднимает compose-инфраструктуру и выставляет `DATABASE__CONNECTIONSTRING=Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter` и `REDIS__CONNECTION=localhost:6379`. Без этого интеграционные тесты должны сами решать, откуда брать БД, и явно падать, а не тихо пропускаться.
+`--start-infra` поднимает compose-инфраструктуру, идемпотентно создаёт базу `autoposter_test`, если её ещё нет, и выставляет `DATABASE__CONNECTIONSTRING=Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter` и `REDIS__CONNECTION=localhost:6379`. Без этого интеграционные тесты должны сами решать, откуда брать БД, и явно падать, а не тихо пропускаться.
 
 ## Правила
 

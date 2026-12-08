@@ -33,7 +33,7 @@
 |---|---|
 | [AGENTS.md](../AGENTS.md) | Команды, layout, конвенции и подводные камни репозитория |
 | [venus-project-structure](../.opencode/skills/venus-project-structure/SKILL.md) | Слои решения, куда класть новый код |
-| [venus-code-conventions](../.opencode/skills/venus-code-conventions/SKILL.md) | Соглашения по C#/TS,Result, CancellationToken, форматирование |
+| [venus-code-conventions](../.opencode/skills/venus-code-conventions/SKILL.md) | Соглашения по C#/TS, Result, CancellationToken, форматирование |
 | [venus-repo-maintenance](../.opencode/skills/venus-repo-maintenance/SKILL.md) | Обслуживание репозитория: скрипты, CI, зависимости |
 | [dotnet-test-run](../.opencode/skills/dotnet-test-run/SKILL.md) | Как запускать тесты и читать их вывод |
 | [backend-test-helpers](../.opencode/skills/backend-test-helpers/SKILL.md) | Заготовки для бэкенд-тестов |

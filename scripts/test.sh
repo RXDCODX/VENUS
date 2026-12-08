@@ -23,10 +23,52 @@ if [ "$UNIT" = false ] && [ "$INTEGRATION" = false ] && [ "$FRONTEND" = false ];
   UNIT=true; INTEGRATION=true; FRONTEND=true
 fi
 
+# Compose creates only POSTGRES_DB (default `autoposter`); the integration suite
+# runs against `autoposter_test`, so create it once if it is missing. Idempotent:
+# a second run finds the database and does nothing.
+ensure_test_database() {
+  local cf db user exists attempt
+  cf="$(compose_file)"
+  db="${TEST_DATABASE_NAME:-autoposter_test}"
+  user="${POSTGRES_USER:-autoposter}"
+
+  # `compose up -d` returns before the server accepts connections; wait for the
+  # healthcheck equivalent instead of failing on the first psql attempt.
+  step "Waiting for PostgreSQL to accept connections"
+  for attempt in $(seq 1 60); do
+    if docker compose -f "$cf" exec -T postgres pg_isready -U "$user" -d postgres >/dev/null 2>&1; then
+      break
+    fi
+    if [ "$attempt" -eq 60 ]; then
+      err "PostgreSQL did not become ready within 120 seconds"
+      exit 1
+    fi
+    sleep 2
+  done
+
+  step "Ensuring test database '$db' exists"
+  if ! exists="$(docker compose -f "$cf" exec -T postgres \
+      psql -U "$user" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$db'")"; then
+    err "Cannot query PostgreSQL in the postgres container; is the compose stack up?"
+    exit 1
+  fi
+
+  if [ -z "${exists//[[:space:]]/}" ]; then
+    if ! docker compose -f "$cf" exec -T postgres createdb -U "$user" "$db"; then
+      err "Failed to create test database '$db' as role '$user'"
+      exit 1
+    fi
+    ok "Test database '$db' created"
+  else
+    ok "Test database '$db' already exists"
+  fi
+}
+
 if [ "$START_INFRA" = true ]; then
   step "Starting infrastructure for integration tests"
   bash "$SCRIPT_DIR/infra-up.sh"
   load_env
+  ensure_test_database
   export DATABASE__CONNECTIONSTRING="Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter"
   export REDIS__CONNECTION="localhost:6379"
 fi

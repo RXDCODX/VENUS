@@ -45,7 +45,7 @@ VENUS — сервис автопостинга: ASP.NET Core (.NET 10) API на
 
 Флаги `verify`: `-Strict` (`--strict`) делает проверку формата блокирующей, `-UnitOnly` (`--unit-only`), `-NoTests` (`--no-tests`), `-NoFrontend` (`--no-frontend`).
 
-Флаги `migrate`: `--action add|update|bundle|remove|script`, `--name`, `--project`, `--startup`, `--output-dir`, `--output`. Флаги `pr`: `-Title`/`--title` (обязателен), `-Draft`/`--draft`, `-DryRun`/`--dry-run`.
+Флаги `migrate`: `-Action`/`--action` (`add|update|bundle|remove|script`), `-Name`/`--name`, `-Project`/`--project`, `-Startup`/`--startup`, `-OutputDir`/`--output-dir`, `-Output`/`--output`. Флаги `pr`: `-Title`/`--title` (обязателен), `-Draft`/`--draft`, `-DryRun`/`--dry-run`.
 
 Точные команды для точечной проверки:
 
@@ -118,7 +118,7 @@ cd web && npm run lint       # oxlint
 - Сейчас в `tests/VENUS.UnitTests` и `tests/VENUS.IntegrationTests` ноль тестовых файлов и ноль `ProjectReference`. `dotnet test` завершается кодом 0 с сообщением «нет доступных тестов», поэтому зелёный прогон ничего не доказывает.
 - Первые тесты брать из `.qa/test-plan.md`: там перечислены области, типы тестов и конкретные ожидания.
 - Запуск и разбор вывода — skill `dotnet-test-run` (xunit v2 + VSTest, фильтр `--filter "FullyQualifiedName~X"`). Фикстуры, заглушки `IMatoiClient`/`ITelegramClient`, запрет сети — skill `backend-test-helpers`.
-- Интеграционные тесты требуют PostgreSQL и Redis: `./scripts/test.sh --integration-only --start-infra` поднимает compose и выставляет `DATABASE__CONNECTIONSTRING` на `autoposter_test`.
+- Интеграционные тесты требуют PostgreSQL и Redis: `./scripts/test.sh --integration-only --start-infra` поднимает compose, идемпотентно создаёт базу `autoposter_test`, если её ещё нет, и выставляет `DATABASE__CONNECTIONSTRING` на неё.
 - Тест без утверждений и тест, тихо пропущенный при недоступной БД, покрытием не считаются.
 
 ## CI

@@ -83,7 +83,8 @@ connection string из окружения (`DATABASE__CONNECTIONSTRING`):
 
 - локально — `./scripts/infra-up.sh` (docker compose: `postgres`, `redis`), либо
   `./scripts/test.sh --integration-only --start-infra`, который поднимает
-  инфраструктуру и сам экспортирует
+  инфраструктуру, идемпотентно создаёт базу `autoposter_test`, если её ещё нет,
+  и сам экспортирует
   `Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter`;
 - в CI — сервис-контейнер `postgres:17-alpine` в `.github/workflows/ci.yml`,
   который выставляет ту же переменную.
@@ -200,14 +201,14 @@ xunit запускает **классы** параллельно. Одна и т
 
 ```csharp
 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-await service.PublishAsync(candidate, cts.Token);
+await service.PublishDueAsync(cts.Token);   // service: IPublicationService
 ```
 
-Если токен в сигнатуре не последний, передавай именованным аргументом:
-`ListAsync(cancellationToken: cts.Token)`. В интерфейсах VENUS токен почти везде
-называется `ct` и имеет `= default` — тогда пиши `ct: cts.Token`. Тест, который
-вызывает `SomeAsync()` без токена, либо не компилируется, либо (при `= default`)
-не отменится по таймауту и заблокирует прогон.
+Имя параметра смотри в сигнатуре: в интерфейсах VENUS токен называется `ct` и
+имеет `= default`, поэтому при необходимости передавай его именованно —
+`ct: cts.Token`. Тест, который вызывает `SomeAsync()` без токена, либо не
+компилируется, либо (при `= default`) не отменится по таймауту и заблокирует
+прогон.
 
 ## Время — через IClock
 

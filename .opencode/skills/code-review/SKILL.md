@@ -30,7 +30,7 @@ Look for the originating spec, in this order:
 
 1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched with `gh issue view <n>` if a GitHub remote is configured.
 2. A path the user passed as an argument.
-3. A spec or plan file in the repo root or under `docs/` matching the branch name or feature — this repo keeps plans as `plan-*.md` files in the root.
+3. A spec or plan file under `docs/plans/` matching the branch name or feature — this repo keeps plans there, indexed by `docs/README.md`, not in the repository root.
 4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
 
 ### 3. Identify the standards sources
