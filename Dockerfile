@@ -34,15 +34,45 @@ COPY --from=web-build /src/web/dist /app/publish/wwwroot
 # RUN dotnet ef migrations bundle --project src/VENUS.Infrastructure --startup-project src/VENUS.Api -o /app/efbundle
 # ENTRYPOINT ["/app/efbundle"]
 
-# For now, migrations are applied by the API on startup when APP__AutoMigrate=true (or in Development).
-FROM final AS migrate
-ENV APP__AutoMigrate=true
-ENTRYPOINT ["dotnet", "VENUS.Api.dll"]
-
-# --- Runtime ---
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+# --- Runtime (shared by the api and migrate targets) ---
+# curl + ca-certificates are required by the compose healthcheck (curl to /health/live).
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 COPY --from=build /app/publish .
+# One-shot gate for the compose `migrate` service (starts the app, waits for startup
+# initialization, exits 0). Not the default entrypoint - see deploy/docker-compose.yml.
+COPY deploy/docker/migrate-entrypoint.sh /usr/local/bin/venus-migrate
+# Normalize CRLF: a Windows checkout (core.autocrlf=true) would otherwise produce
+# "#!/bin/sh\r" and the kernel refuses to exec the entrypoint.
+RUN sed -i 's/\r$//' /usr/local/bin/venus-migrate && chmod +x /usr/local/bin/venus-migrate
+ENTRYPOINT ["dotnet", "VENUS.Api.dll"]
+# Run as the unprivileged user shipped with the aspnet image (APP_UID=1654). Nothing in the
+# image needs root: Kestrel binds 8080 (>1024), /tmp/autoposter lives under /tmp, and the
+# published files are read-only. `migrate` and `final` inherit this USER.
+USER $APP_UID
+
+# --- Migration target ---
+# Applied by the compose `migrate` service (and any one-shot job): the app applies EF Core
+# migrations on startup when APP__AutoMigrate=true, then the container exits.
+FROM runtime AS migrate
+ENV APP__AutoMigrate=true
+ENTRYPOINT ["dotnet", "VENUS.Api.dll"]
+
+# --- Final image (default build target) ---
+# Same runtime, plus OCI metadata used by the registry and `docker inspect`/`docker image inspect`.
+FROM runtime AS final
+ARG VERSION=0.0.0-local
+ARG VCS_REF=unknown
+ARG BUILD_DATE=unknown
+LABEL org.opencontainers.image.title="VENUS" \
+      org.opencontainers.image.description="Automated Booru-to-Telegram posting service: ASP.NET Core API + React SPA, posting through Matoi." \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${VCS_REF}" \
+      org.opencontainers.image.created="${BUILD_DATE}" \
+      org.opencontainers.image.source="https://github.com/RXDCODX/VENUS"
 ENTRYPOINT ["dotnet", "VENUS.Api.dll"]

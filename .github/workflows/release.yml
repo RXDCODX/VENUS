@@ -1,0 +1,198 @@
+# Release builds: publishes the versioned container image to the public GitHub
+# Container Registry from `v*` tags, and re-runs the full CI suite as a hard gate
+# before anything is published. `workflow_dispatch` runs the same build for an
+# arbitrary version, dry-run by default (`push: false`).
+#
+# Tag set for vX.Y.Z:        X.Y.Z, X.Y, X, sha-<sha7>, latest
+# Tag set for vX.Y.Z-rc.1:   X.Y.Z-rc.1, sha-<sha7>   (no `latest`, no `X.Y`, no `X`)
+# Pre-release tags collapse onto the full version: metadata-action rewrites every
+# semver pattern to {{version}} for an RC, so `X`/`X.Y` never point at a pre-release.
+# Single image for both compose services (api and migrate): Dockerfile target `final`.
+#
+# Required repository settings:
+#   - Settings -> Actions -> General -> Workflow permissions: "Read and write
+#     permissions". This workflow declares an explicit `permissions:` block
+#     (contents: read, packages: write, id-token: write, attestations: write), so
+#     that block - not the repository default - decides the token scope.
+#   - After the first image push, make the package public:
+#     Packages -> venus -> Package settings -> Change visibility -> Public.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish, with or without a leading "v" (e.g. 1.2.3 or 1.2.3-rc.1)'
+        required: true
+        type: string
+      push:
+        description: 'Push the image to GHCR (false = build-only dry run)'
+        required: false
+        default: false
+        type: boolean
+      platforms:
+        description: 'Platforms for docker buildx (comma separated)'
+        required: false
+        default: 'linux/amd64'
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/rxdcodx/venus
+
+jobs:
+  ci:
+    name: Build and test
+    # Hard gate: backend + frontend must be green before the release job starts.
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish release image
+    runs-on: ubuntu-latest
+    needs: [ci]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Publishing uses docker/login-action, never git credentials.
+          persist-credentials: false
+
+      - name: Resolve version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUSH: ${{ inputs.push }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            raw="${INPUT_VERSION:-}"
+            push="${INPUT_PUSH:-false}"
+            platforms="${INPUT_PLATFORMS:-linux/amd64}"
+          else
+            raw="${REF_NAME}"
+            push=true
+            platforms=linux/amd64
+          fi
+
+          # A single leading "v" is optional.
+          version="${raw#v}"
+
+          if ! printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid version '${raw}'. Expected X.Y.Z or X.Y.Z-<prerelease> (with an optional leading 'v')."
+            exit 1
+          fi
+
+          case "${version}" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+
+          if [ -z "${platforms}" ]; then
+            echo "::error::No platforms given."
+            exit 1
+          fi
+
+          {
+            echo "version=${version}"
+            echo "image=${IMAGE}"
+            echo "build_date=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "prerelease=${prerelease}"
+            echo "push=${push}"
+            echo "platforms=${platforms}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: steps.version.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.version.outputs.image }}
+          # `latest` is emitted only for a final version (no "-" suffix).
+          flavor: |
+            latest=${{ steps.version.outputs.prerelease == 'false' && 'true' || 'false' }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.version.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.version.outputs.version }}
+            type=semver,pattern={{major}},value=${{ steps.version.outputs.version }}
+            type=sha,prefix=sha-,format=short
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: final
+          platforms: ${{ steps.version.outputs.platforms }}
+          push: ${{ steps.version.outputs.push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Wire the Dockerfile ARG VERSION/VCS_REF/BUILD_DATE so the image OCI
+          # labels carry the real release version, commit and build timestamp.
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            VCS_REF=${{ github.sha }}
+            BUILD_DATE=${{ steps.version.outputs.build_date }}
+          cache-from: type=gha,scope=release
+          cache-to: type=gha,scope=release,mode=max
+          provenance: mode=max
+          sbom: true
+
+      - name: Attest build provenance
+        if: steps.version.outputs.push == 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.version.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+
+      - name: Summary
+        env:
+          TAG_LIST: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "## Release image"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Image | \`${{ steps.version.outputs.image }}\` |"
+            echo "| Version | \`${{ steps.version.outputs.version }}\` |"
+            echo "| Pushed | \`${{ steps.version.outputs.push }}\` |"
+            echo "| Digest | \`${DIGEST}\` |"
+            echo "| Platforms | \`${{ steps.version.outputs.platforms }}\` |"
+            echo "| Built at | \`${{ steps.version.outputs.build_date }}\` |"
+            echo "| Commit | \`${{ github.sha }}\` |"
+            echo ""
+            echo "Tags:"
+            echo ""
+            while IFS= read -r tag; do
+              [ -n "$tag" ] && echo "- \`${tag}\`"
+            done <<< "${TAG_LIST}"
+          } >> "$GITHUB_STEP_SUMMARY"

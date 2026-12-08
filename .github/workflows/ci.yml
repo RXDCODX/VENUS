@@ -1,9 +1,44 @@
+# Continuous integration: restores, builds, tests, and container-images the project.
+#
+# The `docker` job runs only after `backend` and `frontend` are green (that is the
+# test gate), then:
+#   - branch push:        smoke-builds both image targets (final + migrate), no push;
+#   - same-repo PR:       builds the PR head commit and publishes
+#                         `pr-<number>` and `pr-<number>-<sha7>` to GHCR;
+#   - fork PR:            smoke-builds only (never logs in, never pushes).
+# A `pr-*` tag therefore only ever exists for a pull request whose build and tests
+# passed. The gate runs on the PR merge commit while the image is built from the PR
+# head commit, so the tag describes exactly what was built - at the cost of the tests
+# not literally running on the tagged commit.
+#
+# This workflow is also the release gate: release.yml calls it with
+# `uses: ./.github/workflows/ci.yml`. Inside a reused workflow the `github` context
+# (event_name, ref, sha) belongs to the CALLER's event, which is why the docker job
+# ignores tag pushes - release images are published by release.yml itself.
+#
+# Required repository settings:
+#   - Settings -> Actions -> General -> Workflow permissions: "Read and write
+#     permissions". This file declares explicit `permissions:` blocks (contents: read
+#     at workflow level, plus packages: write on the docker job), so those blocks -
+#     not the repository default - decide the token scope. The "Read and write"
+#     default is still recommended so the scope is not silently capped if a block is
+#     ever removed.
+#   - After the first image push, make the package public:
+#     Packages -> venus -> Package settings -> Change visibility -> Public.
 name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [master, main]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -32,7 +67,10 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -57,7 +95,10 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -76,10 +117,138 @@ jobs:
         run: npm audit --audit-level=high || true
 
   docker:
+    name: Container image
     runs-on: ubuntu-latest
     needs: [backend, frontend]
-    if: github.event_name == 'push'
+    # Runs for branch pushes and pull requests only. Tag pushes belong to
+    # release.yml, and a reused workflow sees the caller's event, so a tag-triggered
+    # release gate never reaches this job.
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/'))
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/rxdcodx/venus
     steps:
-      - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build -t venus:${{ github.sha }} .
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Publishing uses docker/login-action, never git credentials.
+          persist-credentials: false
+          # Same-repo PRs build the head commit (the commit the pr-* tags describe).
+          # Branch pushes and fork PRs keep the default ref, which always resolves.
+          ref: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && github.event.pull_request.head.sha || '' }}
+
+      - name: Resolve image metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          commit="$(git rev-parse HEAD)"
+          short="$(git rev-parse --short=7 HEAD)"
+          build_date="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          push=false
+          fork=false
+          tags=""
+
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            version="0.0.0-pr-${PR_NUMBER}"
+            # Case-insensitive: GitHub returns the canonical owner/repo casing.
+            if [ "${HEAD_REPO,,}" = "${REPO,,}" ]; then
+              push=true
+              tags="$(printf '%s\n%s' "${IMAGE}:pr-${PR_NUMBER}" "${IMAGE}:pr-${PR_NUMBER}-${short}")"
+            else
+              fork=true
+            fi
+          else
+            version="0.0.0-sha-${short}"
+          fi
+
+          {
+            echo "version=${version}"
+            echo "commit=${commit}"
+            echo "short_sha=${short}"
+            echo "build_date=${build_date}"
+            echo "push=${push}"
+            echo "fork=${fork}"
+            echo "tags<<__TAGS_EOF__"
+            if [ -n "${tags}" ]; then printf '%s\n' "${tags}"; fi
+            echo "__TAGS_EOF__"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: steps.meta.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build API image (target final)
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: final
+          platforms: linux/amd64
+          push: ${{ steps.meta.outputs.push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          # Keep the image OCI labels in sync with what was actually built.
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            VCS_REF=${{ steps.meta.outputs.commit }}
+            BUILD_DATE=${{ steps.meta.outputs.build_date }}
+          cache-from: type=gha,scope=ci
+          cache-to: type=gha,scope=ci,mode=max
+
+      - name: Build migration image (target migrate)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrate
+          platforms: linux/amd64
+          push: false
+          # Shares the `final` cache: every migrate layer is a prefix of final.
+          cache-from: type=gha,scope=ci
+          cache-to: type=gha,scope=ci,mode=max
+
+      - name: Summary
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "## Container image"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Image | \`${IMAGE}\` |"
+            echo "| Version | \`${{ steps.meta.outputs.version }}\` |"
+            echo "| Commit | \`${{ steps.meta.outputs.commit }}\` |"
+            echo "| Pushed | \`${{ steps.meta.outputs.push }}\` |"
+            echo "| Digest | \`${DIGEST:-none}\` |"
+            echo "| Platforms | \`linux/amd64\` |"
+            echo "| Targets built | final, migrate |"
+            echo ""
+            if [ "${{ steps.meta.outputs.fork }}" = "true" ]; then
+              echo "Fork pull request: images built as a smoke test only, nothing was pushed."
+            elif [ "${{ steps.meta.outputs.push }}" != "true" ]; then
+              echo "Branch push: images built only, nothing was pushed (release.yml publishes tags)."
+            fi
+            if [ -n "${TAGS}" ]; then
+              echo ""
+              echo "Published tags:"
+              echo ""
+              while IFS= read -r tag; do
+                if [ -n "${tag}" ]; then echo "- \`${tag}\`"; fi
+              done <<< "${TAGS}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

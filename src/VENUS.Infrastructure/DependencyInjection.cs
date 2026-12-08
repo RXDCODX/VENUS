@@ -91,8 +91,10 @@ public static class DependencyInjection
                     pg.ConnectionString = connectionString;
                     pg.TablePrefix = "qrtz_";
                 });
-                // With UseProperties=true and string-only JobDataMap, explicit JSON serializer is optional.
-                // s.UseSystemTextJsonSerializer();
+                // A non-RAM job store requires an explicit object serializer; without one the scheduler
+                // throws at startup. UseProperties=true keeps the JobDataMap string-only, so the
+                // Newtonsoft-backed JSON serializer from Quartz.Serialization.Json is sufficient.
+                s.UseNewtonsoftJsonSerializer();
                 if (clustered)
                 {
                     s.UseClustering(c =>
