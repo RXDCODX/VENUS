@@ -102,19 +102,23 @@ PowerShell-эквивалент — `.\scripts\test.ps1`: `-Unit`, `-Integration
 
 ## Интеграционные тесты
 
-`tests/VENUS.IntegrationTests` требует живой Postgres и Redis. Поднимать
-инфраструктуру вручную не нужно:
+`tests/VENUS.IntegrationTests` требует живой Postgres и Redis. База готовится
+скриптом:
 
 ```bash
 ./scripts/test.sh --integration-only --start-infra
 ```
 
-Скрипт вызывает `./scripts/infra-up.sh` (docker compose: `postgres`, `redis`),
+Скрипт вызывает `./scripts/infra-up.sh` (docker compose: `postgres`, `redis`) и
 идемпотентно создаёт базу `autoposter_test` в контейнере postgres, если её ещё
-нет, и экспортирует
-`DATABASE__CONNECTIONSTRING=Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter`
-и `REDIS__CONNECTION=localhost:6379`. Если запускаешь `dotnet test` напрямую,
-выставь эти две переменные сам — иначе интеграционный тест не найдёт базу.
+нет. `DATABASE__CONNECTIONSTRING` и `REDIS__CONNECTION` он экспортирует только
+если порт postgres опубликован: `deploy/docker-compose.yml` намеренно публикует
+порт только у `api`. Без опубликованного порта (локальный dev-оверрайд не задан)
+скрипт печатает WARN, и тесты с хоста базу не увидят — запускай их внутри сети
+compose или через Testcontainers. Строка собирается из `POSTGRES_HOST`,
+`POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` и `TEST_DATABASE_NAME`
+(дефолты совпадают с compose и `.env.example`). Если запускаешь `dotnet test`
+напрямую, выставь переменные сам — иначе интеграционный тест не найдёт базу.
 
 ## Покрытие
 

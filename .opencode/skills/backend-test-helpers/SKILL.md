@@ -78,14 +78,17 @@ internal sealed class RecordingTelegramClient : ITelegramClient
 
 ## Где взять PostgreSQL
 
-Репозиторий уже даёт настоящую базу двумя путями, и оба читают один и тот же
-connection string из окружения (`DATABASE__CONNECTIONSTRING`):
+Репозиторий уже даёт настоящую базу двумя путями, и в обоих фикстура читает
+один и тот же connection string из окружения (`DATABASE__CONNECTIONSTRING`):
 
-- локально — `./scripts/infra-up.sh` (docker compose: `postgres`, `redis`), либо
-  `./scripts/test.sh --integration-only --start-infra`, который поднимает
-  инфраструктуру, идемпотентно создаёт базу `autoposter_test`, если её ещё нет,
-  и сам экспортирует
-  `Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter`;
+- локально — `./scripts/infra-up.sh` поднимает compose (`postgres`, `redis`), а
+  `./scripts/test.sh --integration-only --start-infra` дополнительно
+  идемпотентно создаёт базу `autoposter_test` и экспортирует
+  `DATABASE__CONNECTIONSTRING`, если порт postgres опубликован.
+  `deploy/docker-compose.yml` намеренно публикует только `api`, поэтому для
+  подключения с хоста нужен локальный dev-оверрайд, либо тесты запускаются
+  внутри сети compose / через Testcontainers; иначе скрипт печатает WARN и
+  строку не выставляет;
 - в CI — сервис-контейнер `postgres:17-alpine` в `.github/workflows/ci.yml`,
   который выставляет ту же переменную.
 
@@ -98,7 +101,9 @@ internal static class TestDatabase
 {
     public static string ConnectionString =>
         Environment.GetEnvironmentVariable("DATABASE__CONNECTIONSTRING")
-        ?? "Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter";
+        ?? throw new InvalidOperationException(
+            "DATABASE__CONNECTIONSTRING is not set. Run ./scripts/test.sh with a published " +
+            "postgres port, or provide a Testcontainers database.");
 }
 ```
 

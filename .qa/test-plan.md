@@ -39,7 +39,7 @@
 
 Одиночный тест: `dotnet test tests/VENUS.UnitTests/VENUS.UnitTests.csproj --filter "FullyQualifiedName~CronHelper"`.
 
-`--start-infra` поднимает compose-инфраструктуру, идемпотентно создаёт базу `autoposter_test`, если её ещё нет, и выставляет `DATABASE__CONNECTIONSTRING=Host=localhost;Database=autoposter_test;Username=autoposter;Password=autoposter` и `REDIS__CONNECTION=localhost:6379`. Без этого интеграционные тесты должны сами решать, откуда брать БД, и явно падать, а не тихо пропускаться.
+`--start-infra` поднимает compose-инфраструктуру и идемпотентно создаёт базу `autoposter_test`, если её ещё нет. `deploy/docker-compose.yml` намеренно не публикует порты postgres/redis (опубликован только `api`), поэтому `DATABASE__CONNECTIONSTRING` и `REDIS__CONNECTION` выставляются только при опубликованном порте — например, через локальный dev-оверрайд. Без этого скрипт печатает WARN: тесты с хоста к базе не подключатся, нужен запуск внутри сети compose или Testcontainers. Без `--start-infra` подготовка БД не выполняется, и интеграционный тест должен сам решать, откуда брать БД, и явно падать, а не тихо пропускаться.
 
 ## Правила
 

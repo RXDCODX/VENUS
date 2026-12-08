@@ -41,7 +41,7 @@ VENUS — сервис автопостинга: ASP.NET Core (.NET 10) API на
 | Миграции | `.\scripts\migrate.ps1 -Action add -Name X` | `./scripts/migrate.sh --action add --name X` |
 | Push ветки и PR в `master` | `.\scripts\pr.ps1 -Title "feat: ..."` | `./scripts/pr.sh --title "feat: ..."` |
 
-Флаги `test`: `-Unit`, `-Integration`, `-Frontend`, `-All`, `-StartInfra`, `-Filter <expr>`, `-Coverage`, `-Configuration`; Unix — `--unit-only`, `--integration-only`, `--frontend-only`, `--all`, `--start-infra`, `--filter`, `--coverage`, `--config`. Без флагов идут unit + integration.
+Флаги `test`: `-Unit`, `-Integration`, `-Frontend`, `-All`, `-StartInfra`, `-Filter <expr>`, `-Coverage`, `-Configuration`; Unix — `--unit-only`, `--integration-only`, `--frontend-only`, `--all`, `--start-infra`, `--filter`, `--coverage`, `--config`. Без флагов включаются unit, integration и фронтовый шаг; фронтовый шаг только предупреждает и пропускается — в `web/package.json` нет скрипта `test`.
 
 Флаги `verify`: `-Strict` (`--strict`) делает проверку формата блокирующей, `-UnitOnly` (`--unit-only`), `-NoTests` (`--no-tests`), `-NoFrontend` (`--no-frontend`).
 
@@ -118,7 +118,7 @@ cd web && npm run lint       # oxlint
 - Сейчас в `tests/VENUS.UnitTests` и `tests/VENUS.IntegrationTests` ноль тестовых файлов и ноль `ProjectReference`. `dotnet test` завершается кодом 0 с сообщением «нет доступных тестов», поэтому зелёный прогон ничего не доказывает.
 - Первые тесты брать из `.qa/test-plan.md`: там перечислены области, типы тестов и конкретные ожидания.
 - Запуск и разбор вывода — skill `dotnet-test-run` (xunit v2 + VSTest, фильтр `--filter "FullyQualifiedName~X"`). Фикстуры, заглушки `IMatoiClient`/`ITelegramClient`, запрет сети — skill `backend-test-helpers`.
-- Интеграционные тесты требуют PostgreSQL и Redis: `./scripts/test.sh --integration-only --start-infra` поднимает compose, идемпотентно создаёт базу `autoposter_test`, если её ещё нет, и выставляет `DATABASE__CONNECTIONSTRING` на неё.
+- Интеграционные тесты требуют PostgreSQL и Redis. `./scripts/test.sh --integration-only --start-infra` поднимает compose и идемпотентно создаёт базу `autoposter_test`. Строку `DATABASE__CONNECTIONSTRING` скрипт экспортирует только если порт postgres опубликован: `deploy/docker-compose.yml` намеренно публикует порт только у сервиса `api`. Без опубликованного порта (обычный compose, локальный dev-оверрайд не задан) печатается WARN, и тесты с хоста к базе не подключатся — запускай их внутри сети compose или через Testcontainers.
 - Тест без утверждений и тест, тихо пропущенный при недоступной БД, покрытием не считаются.
 
 ## CI
