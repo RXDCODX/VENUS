@@ -18,6 +18,12 @@ Import-DotEnv
 
 Assert-Command "dotnet"
 
+# dotnet-ef теперь локальный инструмент (.config/dotnet-tools.json), а не
+# глобальный: без restore манифеста `dotnet ef` не существует. Restore
+# идемпотентен и в сеть не ходит, если пакет уже в кэше.
+Write-Step "Restoring local dotnet tools"
+Invoke-Checked "dotnet" @("tool", "restore")
+
 $common = @("--project", $Project, "--startup-project", $Startup)
 
 switch ($Action) {

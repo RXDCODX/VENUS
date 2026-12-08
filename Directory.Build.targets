@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    `IntermediateOutputPath` вычисляется из BaseIntermediateOutputPath уже после
+    Directory.Build.props, поэтому нормализовать его можно только здесь.
+    На Windows разделитель — `\`, на Linux — `/`; склейка сырой строки (её делает
+    `dotnet watch` и часть SDK-тасок) на Linux даёт путь с обратными слешами,
+    который не существует: "Could not find a part of the path". Заменяем
+    разделители один раз, чтобы свойство было валидным на любой ОС.
+  -->
+  <PropertyGroup Condition="'$(OS)' == 'Unix'">
+    <IntermediateOutputPath>$(IntermediateOutputPath.Replace('\', '/'))</IntermediateOutputPath>
+  </PropertyGroup>
+</Project>

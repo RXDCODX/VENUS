@@ -1,0 +1,60 @@
+<Project>
+  <!--
+    Общие свойства всех проектов репозитория.
+
+    Раньше один и тот же набор (TargetFramework/ImplicitUsings/Nullable)
+    дословно повторялся в каждом .csproj, а IsPackable — только в тестовых.
+    Копия расходится молча: проект, где забыли Nullable, остаётся единственным,
+    который собирается без nullable-анализа. Здесь — единственный источник
+    правды; в .csproj остаются только отличия конкретного проекта.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Сервис деплоится контейнером/паблишем, NuGet-пакеты из этих проектов
+         не публикуются. Флаг общий: библиотекам он не мешает. -->
+    <IsPackable>false</IsPackable>
+    <!--
+      Версия сборки по умолчанию — для локальной разработки. Релизные образы
+      переопределяют её через `-p:Version=...`; InformationalVersion SDK
+      собирает из Version + SourceRevisionId, поэтому версия видна в /health.
+    -->
+    <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!--
+      Предупреждения — ошибки: иначе CI зелёный на коде, который компилятор уже
+      считает подозрительным. Проект, которому нужен точечный обход, пишет
+      узкий NoWarn/WarningsNotAsErrors у себя, а не отключает флаг.
+    -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!--
+      NU1902/NU1903: транзитивный System.Security.Cryptography.Pkcs 9.0.0
+      (приходит через Microsoft.EntityFrameworkCore.Design / Identity) помечен
+      двумя известными уязвимостями. Закрывается только апгрейдом пакета,
+      которого пока нет; явный пин старее — тоже не решение. Убираем эти два
+      кода из анализа уязвимостей, остальные NuGet-предупреждения остаются
+      ошибками. Как только появится исправленная версия — строку удалить.
+    -->
+    <NoWarn>$(NoWarn);NU1902;NU1903</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!--
+      `BaseIntermediateOutputPath` по умолчанию содержит литерал `obj\`
+      (Microsoft.Common.props) даже на Linux. MSBuild нормализует путь при
+      использовании, но `dotnet watch` склеивает путь к
+      staticwebassets.development.json из сырой строки свойства:
+      `obj\Debug/net10.0/...`. На Linux `\` — не разделитель, поэтому watch
+      неизменно печатает "Could not find a part of the path"
+      (dotnet/sdk#54309, #54536). Явный дефолт с прямым слешем оставляет тот же
+      физический каталог (`obj`), но делает свойство Linux-чистым. Условие
+      сохраняет значения, заданные снаружи.
+    -->
+    <BaseIntermediateOutputPath
+      Condition="'$(BaseIntermediateOutputPath)' == '' and '$(OS)' == 'Unix'"
+      >obj/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

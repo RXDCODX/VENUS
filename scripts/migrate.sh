@@ -18,6 +18,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 require dotnet
+# dotnet-ef теперь локальный инструмент (.config/dotnet-tools.json), а не
+# глобальный: без restore манифеста `dotnet ef` не существует. Restore
+# идемпотентен и в сеть не ходит, если пакет уже в кэше.
+step "Restoring local dotnet tools"
+dotnet tool restore
 load_env
 common=(--project "$PROJECT" --startup-project "$STARTUP")
 
