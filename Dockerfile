@@ -13,6 +13,13 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY VENUS.slnx ./
 COPY global.json* ./
+# Directory.Packages.props (CPM) несёт все версии пакетов, Directory.Build.* — общие
+# свойства проектов. Это не .csproj, поэтому их нужно скопировать явно, до restore.
+# Без них restore в образе падает (NU1015: у PackageReference нет версии), причём
+# только здесь: локально файлы лежат рядом с .csproj.
+COPY Directory.Packages.props ./
+COPY Directory.Build.props ./
+COPY Directory.Build.targets ./
 COPY src/VENUS.Domain/VENUS.Domain.csproj src/VENUS.Domain/
 COPY src/VENUS.Common/VENUS.Common.csproj src/VENUS.Common/
 COPY src/VENUS.Application/VENUS.Application.csproj src/VENUS.Application/

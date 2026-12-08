@@ -36,7 +36,6 @@ backups
 # Docs, helper scripts and planning notes are not needed inside the image
 docs
 scripts
-plan-*.md
 *.md
 !README.md
 

@@ -1,14 +1,46 @@
-# Line endings for every checkout, independent of the host's core.autocrlf.
-# Keep in sync with .editorconfig: only .NET project files use CRLF.
+# Переводы строк.
+#
+# Базовая линия репозитория уже нормализована: в индексе текстовые файлы лежат с
+# LF, поэтому `text=auto eol=lf` ничего не перезаписывает, а лишь удерживает это
+# состояние при коммите с Windows. На Windows-клонах с `core.autocrlf=true` без
+# этого правила git отдавал бы в рабочий каталог CRLF для всех текстовых файлов
+# (Vite, oxlint, shell-скрипты) — «массовая нормализация наоборот», только
+# молчаливая. Явные правила ниже удерживают индекс и рабочий каталог в нужном
+# состоянии независимо от локальной настройки. Убирать строку нельзя.
 * text=auto eol=lf
-*.cs    text eol=crlf
-*.csproj text eol=crlf
-*.slnx  text eol=crlf
-*.props text eol=crlf
+
+# Исключение — .NET-файлы: в VENUS они намеренно CRLF (см. .editorconfig), иначе
+# `dotnet format --verify-no-changes` на Linux ругается на end_of_line в каждом
+# .cs. Явное правило перебивает `*` и фиксирует CRLF в рабочем каталоге.
+*.cs      text eol=crlf
+*.csproj  text eol=crlf
+*.slnx    text eol=crlf
+*.props   text eol=crlf
 *.targets text eol=crlf
-*.png binary
-*.jpg binary
-*.ico binary
-*.gif binary
+
+# Бинарные форматы: без `-text` git может применить к ним autocrlf и испортить.
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.gif  binary
 *.woff binary
 *.woff2 binary
+
+# Shell-скрипты исполняет Linux (контейнер или CI): CRLF даёт
+# «bad interpreter: /usr/bin/env bash\r» либо «syntax error near unexpected
+# token», и причина выглядит как проблема окружения, а не как перевод строки.
+# Особенно важно для deploy/docker/migrate-entrypoint.sh: она копируется в образ
+# и запускается как есть.
+*.sh text eol=lf
+
+# Python-скрипты запускают прямым вызовом по shebang — CRLF после `#!` ломает
+# запуск так же, как у shell.
+*.py text eol=lf
+
+# Dockerfile: парсер инструкций чувствителен к \r в конце строки COPY/RUN.
+# Второе правило нужно для Dockerfile'ов в подкаталогах (deploy/ и т.п.).
+Dockerfile text eol=lf
+**/Dockerfile text eol=lf
+
+# Конфигурация nginx и подобных демонов: \r после директивы ломает разбор.
+*.conf text eol=lf
