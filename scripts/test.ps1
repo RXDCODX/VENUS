@@ -17,13 +17,12 @@ param(
 . "$PSScriptRoot\_common.ps1"
 Set-Location $RepoRoot
 
-# Filled in the -StartInfra branch after Import-DotEnv; empty/$false when it is not used.
+# Filled in the -StartInfra branch after Import-DotEnv; empty when it is not used.
 $script:TestDbHost = ""
 $script:TestDbPort = ""
 $script:TestDbUser = ""
 $script:TestDbPassword = ""
 $script:TestDbName = ""
-$script:TestConnectionPublished = $false
 
 if ($All -or (-not $Unit -and -not $Integration -and -not $Frontend)) {
     $Unit = $true; $Integration = $true; $Frontend = $true
@@ -71,9 +70,22 @@ function Ensure-TestDatabase {
     }
 }
 
-# The connection string is only useful to host-run tests if compose publishes
-# the postgres port. deploy/docker-compose.yml deliberately does not (see the
-# deploy README security checklist), so warn instead of promising a dead one.
+# `docker compose port` prints a host mapping like `0.0.0.0:15432` (one line per
+# address family) or nothing/`:0` when the port is not published. Return the host
+# port, or the fallback when the output cannot be parsed as a port.
+function Read-PublishedPort {
+    param($Mapping, [string]$Fallback = "")
+    $joined = ($Mapping -join "`n").Trim()
+    if ([string]::IsNullOrWhiteSpace($joined)) { return "" }
+    $port = $joined.Substring($joined.LastIndexOf(":") + 1).Trim()
+    if ($port -eq "0") { return "" }
+    if ($port -match '^\d+$') { return $port }
+    return $Fallback
+}
+
+# The connection strings are only useful to host-run tests if compose publishes
+# the corresponding port. deploy/docker-compose.yml deliberately does not (see
+# the deploy README security checklist), so warn instead of promising dead ones.
 function Set-TestConnection {
     $compose = Get-ComposeFile
 
@@ -83,30 +95,42 @@ function Set-TestConnection {
         throw "Cannot inspect the published postgres port; is the compose stack up?"
     }
 
-    # `docker compose port` prints nothing or `:0` when the port is not published.
-    $joined = ($mapping -join "`n").Trim()
-    $published = if ($joined -match ':(\d+)$') { [int]$Matches[1] } else { 0 }
-
-    if ($published -le 0) {
-        $script:TestConnectionPublished = $false
+    $pgPort = Read-PublishedPort $mapping $script:TestDbPort
+    if ([string]::IsNullOrWhiteSpace($pgPort)) {
         Write-WarnMsg "PostgreSQL port 5432 is not published by deploy/docker-compose.yml"
         Write-WarnMsg "The compose file is production-oriented and intentionally publishes no postgres/redis ports; do not add them there."
         Write-WarnMsg "Database '$($script:TestDbName)' exists inside the postgres container, but host-run tests cannot reach $($script:TestDbHost):$($script:TestDbPort)."
         Write-WarnMsg "Run the tests inside the compose network, or use Testcontainers; a published port is only possible via a local dev override."
-        return
+    } else {
+        $connection = "Host=$($script:TestDbHost);Port=$pgPort;Database=$($script:TestDbName);Username=$($script:TestDbUser);Password=$($script:TestDbPassword)"
+        [Environment]::SetEnvironmentVariable("DATABASE__CONNECTIONSTRING", $connection, "Process")
+        Write-Ok "PostgreSQL is published on host port $pgPort; DATABASE__CONNECTIONSTRING is exported for host-run tests"
     }
 
-    $script:TestConnectionPublished = $true
-    $connection = "Host=$($script:TestDbHost);Port=$($script:TestDbPort);Database=$($script:TestDbName);Username=$($script:TestDbUser);Password=$($script:TestDbPassword)"
-    [Environment]::SetEnvironmentVariable("DATABASE__CONNECTIONSTRING", $connection, "Process")
-    [Environment]::SetEnvironmentVariable("REDIS__CONNECTION", "$($script:TestDbHost):6379", "Process")
-    Write-Ok "PostgreSQL is published as '$($mapping -join ", ")'; DATABASE__CONNECTIONSTRING is exported for host-run tests"
+    Write-Step "Checking whether Redis is reachable from the host"
+    $redisMapping = & docker compose -f $compose port redis 6379
+    if ($LASTEXITCODE -ne 0) {
+        throw "Cannot inspect the published redis port; is the compose stack up?"
+    }
+
+    $redisPort = Read-PublishedPort $redisMapping "6379"
+    if ([string]::IsNullOrWhiteSpace($redisPort)) {
+        Write-WarnMsg "Redis port 6379 is not published by deploy/docker-compose.yml; REDIS__CONNECTION is not exported"
+    } else {
+        [Environment]::SetEnvironmentVariable("REDIS__CONNECTION", "$($script:TestDbHost):$redisPort", "Process")
+        Write-Ok "Redis is published on host port $redisPort; REDIS__CONNECTION is exported"
+    }
 }
 
 if ($StartInfra) {
     Write-Step "Starting infrastructure for integration tests"
     & "$PSScriptRoot\infra-up.ps1"
     Import-DotEnv
+
+    # `.env` carries container-network values (Host=postgres, redis:6379). Drop them
+    # so the summary and the tests see only what this run actually exports.
+    [Environment]::SetEnvironmentVariable("DATABASE__CONNECTIONSTRING", $null, "Process")
+    [Environment]::SetEnvironmentVariable("REDIS__CONNECTION", $null, "Process")
 
     # Single source for createdb and the exported connection string. Defaults
     # match deploy/docker-compose.yml and .env.example.
@@ -154,10 +178,15 @@ if ($Frontend) {
 if ($StartInfra) {
     Write-Step "Test environment summary"
     Write-Host "  database:   $($script:TestDbName) (compose postgres container)"
-    if ($script:TestConnectionPublished) {
+    if ($env:DATABASE__CONNECTIONSTRING) {
         Write-Host "  connection: $(Hide-DbPassword $env:DATABASE__CONNECTIONSTRING)"
     } else {
         Write-WarnMsg "connection: not exported - postgres port is not published (host tests cannot reach the database)"
+    }
+    if ($env:REDIS__CONNECTION) {
+        Write-Host "  redis:      $($env:REDIS__CONNECTION)"
+    } else {
+        Write-WarnMsg "redis: not exported - redis port is not published (host tests cannot reach it)"
     }
 }
 

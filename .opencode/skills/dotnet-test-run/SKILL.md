@@ -111,14 +111,17 @@ PowerShell-эквивалент — `.\scripts\test.ps1`: `-Unit`, `-Integration
 
 Скрипт вызывает `./scripts/infra-up.sh` (docker compose: `postgres`, `redis`) и
 идемпотентно создаёт базу `autoposter_test` в контейнере postgres, если её ещё
-нет. `DATABASE__CONNECTIONSTRING` и `REDIS__CONNECTION` он экспортирует только
-если порт postgres опубликован: `deploy/docker-compose.yml` намеренно публикует
-порт только у `api`. Без опубликованного порта (локальный dev-оверрайд не задан)
-скрипт печатает WARN, и тесты с хоста базу не увидят — запускай их внутри сети
-compose или через Testcontainers. Строка собирается из `POSTGRES_HOST`,
-`POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` и `TEST_DATABASE_NAME`
-(дефолты совпадают с compose и `.env.example`). Если запускаешь `dotnet test`
-напрямую, выставь переменные сам — иначе интеграционный тест не найдёт базу.
+нет. `DATABASE__CONNECTIONSTRING` он экспортирует только если опубликован порт
+postgres, `REDIS__CONNECTION` — только если опубликован порт redis; в строки
+идёт фактический host-порт из `docker compose port`. `deploy/docker-compose.yml`
+намеренно публикует порт только у `api`. Без опубликованного порта (локальный
+dev-оверрайд не задан) скрипт печатает WARN, и тесты с хоста базу не увидят —
+запускай их внутри сети compose или через Testcontainers. Строка собирается из
+`POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_PASSWORD` и `TEST_DATABASE_NAME`
+(дефолты совпадают с compose и `.env.example`); host-порт берётся из
+`docker compose port`, а `POSTGRES_PORT` — запасной вариант. Если запускаешь
+`dotnet test` напрямую, выставь переменные сам — иначе интеграционный тест не
+найдёт базу.
 
 ## Покрытие
 

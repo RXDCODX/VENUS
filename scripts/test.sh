@@ -4,9 +4,8 @@ source "$(dirname "$0")/_common.sh"
 cd_root
 
 CONFIG="Release"; UNIT=true; INTEGRATION=true; FRONTEND=true; ALL=false; START_INFRA=false; FILTER=""; COVERAGE=false
-# Filled in the --start-infra branch after load_env; empty/false when it is not used.
+# Filled in the --start-infra branch after load_env; empty when it is not used.
 TEST_DB_HOST=""; TEST_DB_PORT=""; TEST_DB_USER=""; TEST_DB_PASSWORD=""; TEST_DB_NAME=""
-TEST_CONNECTION_PUBLISHED=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --config) CONFIG="$2"; shift 2 ;;
@@ -70,11 +69,28 @@ ensure_test_database() {
   fi
 }
 
-# The connection string is only useful to host-run tests if compose publishes
-# the postgres port. deploy/docker-compose.yml deliberately does not (see the
-# deploy README security checklist), so warn instead of promising a dead one.
+# `docker compose port` prints a host mapping like `0.0.0.0:15432` (one line per
+# address family) or nothing/`:0` when the port is not published. Return the host
+# port, or the fallback when the output cannot be parsed as a port.
+read_published_port() {
+  local mapping="$1" fallback="$2" port
+  port="${mapping##*:}"
+  port="${port//[[:space:]]/}"
+  if [ -z "$port" ] || [ "$port" = "0" ]; then
+    return 1
+  fi
+  if [[ "$port" =~ ^[0-9]+$ ]]; then
+    printf '%s' "$port"
+  else
+    printf '%s' "$fallback"
+  fi
+}
+
+# The connection strings are only useful to host-run tests if compose publishes
+# the corresponding port. deploy/docker-compose.yml deliberately does not (see
+# the deploy README security checklist), so warn instead of promising dead ones.
 configure_test_connection() {
-  local cf mapping published
+  local cf mapping pg_port redis_mapping redis_port
   cf="$(compose_file)"
 
   step "Checking whether PostgreSQL is reachable from the host"
@@ -83,29 +99,38 @@ configure_test_connection() {
     exit 1
   fi
 
-  # `docker compose port` prints nothing or `:0` when the port is not published.
-  published="${mapping##*:}"
-  published="${published//[[:space:]]/}"
-
-  if [ -z "$published" ] || [ "$published" = "0" ]; then
-    TEST_CONNECTION_PUBLISHED=false
+  if pg_port="$(read_published_port "$mapping" "${POSTGRES_PORT:-5432}")"; then
+    export DATABASE__CONNECTIONSTRING="Host=$TEST_DB_HOST;Port=$pg_port;Database=$TEST_DB_NAME;Username=$TEST_DB_USER;Password=$TEST_DB_PASSWORD"
+    ok "PostgreSQL is published on host port $pg_port; DATABASE__CONNECTIONSTRING is exported for host-run tests"
+  else
     warn "PostgreSQL port 5432 is not published by deploy/docker-compose.yml"
     warn "The compose file is production-oriented and intentionally publishes no postgres/redis ports; do not add them there."
     warn "Database '$TEST_DB_NAME' exists inside the postgres container, but host-run tests cannot reach ${TEST_DB_HOST}:${TEST_DB_PORT}."
     warn "Run the tests inside the compose network, or use Testcontainers; a published port is only possible via a local dev override."
-    return 0
   fi
 
-  TEST_CONNECTION_PUBLISHED=true
-  export DATABASE__CONNECTIONSTRING="Host=$TEST_DB_HOST;Port=$TEST_DB_PORT;Database=$TEST_DB_NAME;Username=$TEST_DB_USER;Password=$TEST_DB_PASSWORD"
-  export REDIS__CONNECTION="$TEST_DB_HOST:6379"
-  ok "PostgreSQL is published as '$mapping'; DATABASE__CONNECTIONSTRING is exported for host-run tests"
+  step "Checking whether Redis is reachable from the host"
+  if ! redis_mapping="$(docker compose -f "$cf" port redis 6379)"; then
+    err "Cannot inspect the published redis port; is the compose stack up?"
+    exit 1
+  fi
+
+  if redis_port="$(read_published_port "$redis_mapping" "6379")"; then
+    export REDIS__CONNECTION="$TEST_DB_HOST:$redis_port"
+    ok "Redis is published on host port $redis_port; REDIS__CONNECTION is exported"
+  else
+    warn "Redis port 6379 is not published by deploy/docker-compose.yml; REDIS__CONNECTION is not exported"
+  fi
 }
 
 if [ "$START_INFRA" = true ]; then
   step "Starting infrastructure for integration tests"
   bash "$SCRIPT_DIR/infra-up.sh"
   load_env
+
+  # `.env` carries container-network values (Host=postgres, redis:6379). Drop them
+  # so the summary and the tests see only what this run actually exports.
+  unset DATABASE__CONNECTIONSTRING REDIS__CONNECTION
 
   # Single source for createdb and the exported connection string. Defaults
   # match deploy/docker-compose.yml and .env.example.
@@ -148,10 +173,15 @@ fi
 if [ "$START_INFRA" = true ]; then
   step "Test environment summary"
   echo "  database:   $TEST_DB_NAME (compose postgres container)"
-  if [ "$TEST_CONNECTION_PUBLISHED" = true ]; then
+  if [ -n "${DATABASE__CONNECTIONSTRING:-}" ]; then
     echo "  connection: $(mask_password "$DATABASE__CONNECTIONSTRING")"
   else
     warn "connection: not exported - postgres port is not published (host tests cannot reach the database)"
+  fi
+  if [ -n "${REDIS__CONNECTION:-}" ]; then
+    echo "  redis:      $REDIS__CONNECTION"
+  else
+    warn "redis: not exported - redis port is not published (host tests cannot reach it)"
   fi
 fi
 
