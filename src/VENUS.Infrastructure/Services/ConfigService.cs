@@ -1,6 +1,6 @@
 using System.Text.Json;
 using VENUS.Application.DTOs;
-using VENUS.Application.Matoi;
+using VENUS.Application.Providers;
 using VENUS.Application.Services;
 using VENUS.Application.Telegram;
 using VENUS.Common;
@@ -21,13 +21,13 @@ public sealed class ConfigService : IConfigService
     private readonly AppDbContext _db;
     private readonly AppClock _clock;
     private readonly ITelegramClient _telegram;
-    private readonly IMatoiClient _matoi;
+    private readonly IProviderRegistry _registry;
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly ILogger<ConfigService> _logger;
 
-    public ConfigService(AppDbContext db, AppClock clock, ITelegramClient telegram, IMatoiClient matoi, ISchedulerFactory schedulerFactory, ILogger<ConfigService> logger)
+    public ConfigService(AppDbContext db, AppClock clock, ITelegramClient telegram, IProviderRegistry registry, ISchedulerFactory schedulerFactory, ILogger<ConfigService> logger)
     {
-        _db = db; _clock = clock; _telegram = telegram; _matoi = matoi; _schedulerFactory = schedulerFactory; _logger = logger;
+        _db = db; _clock = clock; _telegram = telegram; _registry = registry; _schedulerFactory = schedulerFactory; _logger = logger;
     }
 
     public async Task<List<AutoPostConfigResponse>> GetAllAsync(CancellationToken ct = default)
@@ -206,22 +206,30 @@ public sealed class ConfigService : IConfigService
         if (providers.Count == 0) return Result.Ok(new SearchTestResponse(false, [], "No providers selected", null));
         var allowed = ParseRatings(request.AllowedRatings);
         var unknownPolicy = ParseUnknownPolicy(request.UnknownRatingPolicy);
-        foreach (var p in providers)
+        var tags = SplitTags(request.TagsQuery);
+        foreach (var key in providers)
         {
-            var res = await _matoi.SearchPostsAsync(p, request.TagsQuery, 10, 1, true, ct);
-            if (res.State == MatoiSearchState.Success)
+            // A key with no registered adapter is treated as unavailable rather than fatal.
+            if (!_registry.Contains(key)) continue;
+
+            var query = new ProviderQuery(tags, 10, "page:1", true, allowed.ToHashSet(), unknownPolicy);
+            var res = await _registry.Get(key).SearchAsync(query, ct);
+            if (res.State == ProviderSearchState.Success)
             {
-                var filtered = res.Posts.Select(post => new
-                {
-                    post,
-                    rating = NormalizeRating(post.Rating, p),
-                }).Where(x => IsRatingAllowed(x.rating, allowed, unknownPolicy))
-                  .Take(12)
-                  .Select(x => new SearchTestResultDto(p, x.post.Id ?? "", x.post.PreviewUrl ?? x.post.MatoiPreviewUrl ?? x.post.SampleUrl, x.post.FileUrl ?? x.post.MatoiFileUrl, x.rating.ToString(), x.post.NormalizedTags().Take(20).ToList()))
-                  .ToList();
-                return Result.Ok(new SearchTestResponse(true, filtered, null, p));
+                var filtered = res.Posts
+                    .Where(post => IsRatingAllowed(post.Rating, allowed, unknownPolicy))
+                    .Take(12)
+                    .Select(post => new SearchTestResultDto(
+                        key,
+                        post.ExternalId,
+                        (post.PreviewUri ?? post.SampleUri)?.ToString(),
+                        post.FileUri?.ToString(),
+                        post.Rating.ToString(),
+                        post.Tags.Take(20).ToList()))
+                    .ToList();
+                return Result.Ok(new SearchTestResponse(true, filtered, null, key));
             }
-            if (res.State is MatoiSearchState.Unauthorized) return Result.Ok(new SearchTestResponse(false, [], res.ErrorMessage ?? "Unauthorized", p));
+            if (res.State is ProviderSearchState.Unauthorized) return Result.Ok(new SearchTestResponse(false, [], res.ErrorMessage ?? "Unauthorized", key));
             // else try next
         }
         return Result.Ok(new SearchTestResponse(false, [], "No results or providers unavailable", null));
@@ -293,19 +301,12 @@ public sealed class ConfigService : IConfigService
     private static UnknownRatingPolicy ParseUnknownPolicy(string? s) => Enum.TryParse<UnknownRatingPolicy>(s, true, out var v) ? v : UnknownRatingPolicy.Reject;
     private static ProviderStrategy ParseStrategy(string? s) => Enum.TryParse<ProviderStrategy>(s, true, out var v) ? v : ProviderStrategy.Single;
 
-    internal static ImageRating NormalizeRating(string? raw, string provider)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return ImageRating.Unknown;
-        var r = raw.Trim().ToLowerInvariant();
-        return r switch
-        {
-            "g" or "general" or "safe" or "s" => provider.Contains("gelbooru", StringComparison.OrdinalIgnoreCase) && r == "s" ? ImageRating.Sensitive : ImageRating.General,
-            "sensitive" => ImageRating.Sensitive,
-            "q" or "questionable" => ImageRating.Questionable,
-            "e" or "explicit" => ImageRating.Explicit,
-            _ => ImageRating.Unknown
-        };
-    }
+    /// <summary>Free-text tag query to the token list the provider port expects.</summary>
+    private static List<string> SplitTags(string? query)
+        => string.IsNullOrWhiteSpace(query)
+            ? []
+            : query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
     private static bool IsRatingAllowed(ImageRating rating, List<ImageRating> allowed, UnknownRatingPolicy policy)
     {
         if (rating == ImageRating.Unknown) return policy == UnknownRatingPolicy.Allow;

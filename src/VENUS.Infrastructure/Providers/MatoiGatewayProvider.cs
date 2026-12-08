@@ -98,7 +98,9 @@ public sealed class MatoiGatewayProvider : IImageProvider
         return new ProviderPost(
             ProviderKey: Descriptor.Key,
             ExternalId: dto.Id,
-            FileUri: TryCreateUri(dto.FileUrl),
+            // Prefer the Matoi proxy URL: upstream CDNs are often unreachable from our network, while Matoi
+            // is the host that actually served the post, so downloads go through it.
+            FileUri: TryCreateUri(dto.MatoiFileUrl ?? dto.FileUrl),
             PreviewUri: TryCreateUri(dto.PreviewUrl ?? dto.MatoiPreviewUrl),
             SampleUri: TryCreateUri(dto.SampleUrl ?? dto.MatoiSampleUrl),
             SourceUri: TryCreateUri(dto.Source ?? dto.Link),
