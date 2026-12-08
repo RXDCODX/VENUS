@@ -1,3 +1,4 @@
+using VENUS.Application.Providers;
 using VENUS.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,11 +12,16 @@ public class SystemController : ControllerBase
 {
     private readonly IPublicationService _publications;
     private readonly ISchedulerFactory _schedulerFactory;
+    private readonly IProviderRegistry _registry;
 
-    public SystemController(IPublicationService publications, ISchedulerFactory schedulerFactory)
+    public SystemController(
+        IPublicationService publications,
+        ISchedulerFactory schedulerFactory,
+        IProviderRegistry registry)
     {
         _publications = publications;
         _schedulerFactory = schedulerFactory;
+        _registry = registry;
     }
 
     [HttpGet("dashboard/stats")]
@@ -50,22 +56,36 @@ public class SystemController : ControllerBase
         return Ok(zones);
     }
 
+    /// <summary>
+    /// Lists the providers the application knows about. The list is served from the provider registry, so
+    /// <c>ProviderCatalog</c> remains the only place where providers are enumerated.
+    /// </summary>
     [HttpGet("providers")]
     [Authorize]
     public IActionResult Providers()
     {
-        // Common Booru providers supported via Matoi (illustrative list)
-        var providers = new[]
-        {
-            new { key = "danbooru", name = "Danbooru", requiresAuth = false },
-            new { key = "gelbooru", name = "Gelbooru", requiresAuth = false },
-            new { key = "safebooru", name = "Safebooru", requiresAuth = false },
-            new { key = "yandere", name = "Yande.re", requiresAuth = false },
-            new { key = "konachan", name = "Konachan", requiresAuth = false },
-            new { key = "rule34", name = "Rule34", requiresAuth = false },
-            new { key = "e621", name = "e621", requiresAuth = false },
-            new { key = "realbooru", name = "Realbooru", requiresAuth = false },
-        };
+        var providers = _registry.Descriptors
+            .OrderBy(d => d.Has(ProviderCapabilities.LegacyKey))
+            .ThenBy(d => d.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Select(d => new
+            {
+                key = d.Key,
+                name = d.DisplayName,
+                requiresAuth = d.Policy.RequiresAuth,
+                family = d.Family.ToString(),
+                capabilities = Enum.GetValues<ProviderCapabilities>()
+                    .Where(flag => flag != ProviderCapabilities.None && d.Has(flag))
+                    .Select(flag => flag.ToString().ToLowerInvariant())
+                    .OrderBy(flag => flag, StringComparer.Ordinal)
+                    .ToList(),
+                supportsCharacterSearch = d.Has(ProviderCapabilities.CharacterTagSearch),
+                defaultLimit = d.Policy.DefaultLimit,
+                maxLimit = d.Policy.MaxLimit,
+                mediaMode = d.Policy.MediaMode.ToString(),
+                legacy = d.Has(ProviderCapabilities.LegacyKey),
+            })
+            .ToList();
+
         return Ok(providers);
     }
 
