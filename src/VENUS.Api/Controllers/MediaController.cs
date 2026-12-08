@@ -25,7 +25,9 @@ public class MediaController : ControllerBase
         var candidate = await _db.PostCandidates.AsNoTracking().FirstOrDefaultAsync(c => c.Id == candidateId, ct);
         if (candidate == null) return NotFound();
 
-        var url = candidate.PreviewUrl ?? candidate.MatoiFileUrl ?? candidate.SampleUrl ?? candidate.FileUrl;
+        // MatoiFileUrl is only populated on historical rows; new rows carry the Matoi-proxied URL in FileUrl,
+        // so both come before the upstream SampleUrl, which often points at an unreachable CDN.
+        var url = candidate.PreviewUrl ?? candidate.MatoiFileUrl ?? candidate.FileUrl ?? candidate.SampleUrl;
         if (string.IsNullOrWhiteSpace(url)) return NotFound("No preview URL");
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return BadRequest("Invalid preview URL");
 

@@ -209,8 +209,9 @@ public sealed class ConfigService : IConfigService
         var tags = SplitTags(request.TagsQuery);
         foreach (var key in providers)
         {
-            // A key with no registered adapter is treated as unavailable rather than fatal.
-            if (!_registry.Contains(key)) continue;
+            // A key with no registered adapter is surfaced to the caller instead of being skipped silently.
+            if (!_registry.Contains(key))
+                return Result.Ok(new SearchTestResponse(false, [], $"Provider '{key}' is not registered", key));
 
             var query = new ProviderQuery(tags, 10, "page:1", true, allowed.ToHashSet(), unknownPolicy);
             var res = await _registry.Get(key).SearchAsync(query, ct);
