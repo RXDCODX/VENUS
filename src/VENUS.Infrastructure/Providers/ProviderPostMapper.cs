@@ -21,8 +21,9 @@ public static class ProviderPostMapper
             Id = Guid.NewGuid(),
             ProviderKey = post.ProviderKey,
             ExternalPostId = post.ExternalId,
+            // As of P0 FileUrl holds the Matoi-proxied URL (the adapter prefers MatoiFileUrl upstream), while
+            // MatoiFileUrl stays null on new rows; the column is kept for historical records only.
             FileUrl = post.FileUri?.ToString(),
-            // MatoiFileUrl stays null: the adapter already resolved the fetchable URL into FileUri.
             MatoiFileUrl = null,
             PreviewUrl = post.PreviewUri?.ToString(),
             SampleUrl = post.SampleUri?.ToString(),
@@ -35,7 +36,7 @@ public static class ProviderPostMapper
             Status = CandidateStatus.Ready,
             FirstSeenAt = seenAt,
             LastSeenAt = seenAt,
-            MetadataJson = JsonSerializer.Serialize(new { link = post.PostUri?.ToString() })
+            MetadataJson = JsonSerializer.Serialize(new { Link = post.PostUri?.ToString() })
         };
     }
 }

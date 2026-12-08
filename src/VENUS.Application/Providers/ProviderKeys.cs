@@ -1,6 +1,10 @@
 namespace VENUS.Application.Providers;
 
-/// <summary>Stable configuration keys for known providers. Not every key has an adapter yet.</summary>
+/// <summary>
+/// Stable configuration keys for known providers. The constants describe every source VENUS knows about,
+/// including keys reserved for later phases (animepictures, wallhaven, aibooru). A source exists at runtime
+/// only when it is present in the <c>ProviderCatalog</c>; every other key is rejected explicitly.
+/// </summary>
 public static class ProviderKeys
 {
     public const string Danbooru = "danbooru";

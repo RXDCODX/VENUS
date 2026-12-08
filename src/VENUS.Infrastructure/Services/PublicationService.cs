@@ -153,8 +153,13 @@ public sealed class PublicationService : IPublicationService
         var allowedRatings = config.AllowedRatings.ToHashSet();
         foreach (var provider in providers)
         {
-            // A configured key without a registered adapter is skipped, not fatal.
-            if (!_registry.Contains(provider)) continue;
+            // A configured key without a registered adapter is reported once per run and then skipped, not fatal.
+            if (!_registry.Contains(provider))
+            {
+                _logger.LogWarning("Provider key '{ProviderKey}' is not registered in the provider catalog; skipping it", provider);
+                await UpsertProviderHealth(provider, false, "provider_not_registered", "Provider key is not registered in the provider catalog", null, ct);
+                continue;
+            }
 
             var query = new ProviderQuery(tags, 20, $"page:{page}", false, allowedRatings, config.UnknownRatingPolicy);
             var search = await _registry.Get(provider).SearchAsync(query, ct);

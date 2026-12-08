@@ -63,7 +63,7 @@ public sealed class PublishingDiscoveryMappingTests
         Assert.Equal(CandidateStatus.Ready, candidate.Status);
         Assert.Equal(SeenAt, candidate.FirstSeenAt);
         Assert.Equal(SeenAt, candidate.LastSeenAt);
-        Assert.Equal(JsonSerializer.Serialize(new { link = "https://post.test/42" }), candidate.MetadataJson);
+        Assert.Equal(JsonSerializer.Serialize(new { Link = "https://post.test/42" }), candidate.MetadataJson);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class PublishingDiscoveryMappingTests
         Assert.Null(candidate.PreviewUrl);
         Assert.Null(candidate.SampleUrl);
         Assert.Null(candidate.SourceUrl);
-        Assert.Equal(JsonSerializer.Serialize(new { link = (string?)null }), candidate.MetadataJson);
+        Assert.Equal(JsonSerializer.Serialize(new { Link = (string?)null }), candidate.MetadataJson);
     }
 
     [Fact]
