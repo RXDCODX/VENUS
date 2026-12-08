@@ -1,0 +1,91 @@
+<Project>
+  <!--
+    Центральное управление версиями пакетов (Central Package Management).
+
+    Версия каждого пакета объявлена здесь ровно один раз, в .csproj остаётся
+    только имя пакета. Если вернуть Version в PackageReference, NuGet упадёт с
+    NU1008 — это не предупреждение, а ошибка restore, поэтому «на всякий случай»
+    продублировать версию в проекте не получится.
+
+    Файл лежит в корне репозитория: CPM ищет его вверх от каждого проекта и
+    покрывает и src/, и tests/, и web-независимые тестовые хелперы.
+
+    ВАЖНО для Dockerfile: слой restore в образе копирует только .csproj (чтобы
+    правка кода не инвалидировала кэш NuGet). Значит, Directory.Packages.props
+    нужно скопировать туда явно — `COPY Directory.Packages.props ./` перед
+    `dotnet restore`. Без этой строки restore в образе не увидит версий и
+    упадёт, причём только в Docker: локально файл лежит рядом и всё работает.
+
+    Версии не поднимаем «заодно» с этой правкой: файл фиксирует текущее
+    состояние .csproj один в один, чтобы диф был проверяемым.
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup Label="Тесты">
+    <!-- xunit v2 + VSTest: coverlet.collector именно VSTest-датаколлектор.
+         Microsoft.Testing.Platform (как в MARS) здесь не включён, поэтому
+         coverlet.MTP и xunit.v3 не подходят. -->
+    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup Label="EF Core и база">
+    <!-- Microsoft.EntityFrameworkCore.Design нужен только на этапе design-time
+         (`dotnet ef`), поэтому в .csproj он остаётся с PrivateAssets=all. -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.0" />
+    <PackageVersion Include="EFCore.NamingConventions" Version="10.0.0-rc.2" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
+    <!-- NodaTime-провайдер обязателен: домен хранит время в NodaTime-типах,
+         без него маппинг Instant/LocalDate на timestamptz не регистрируется. -->
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL.NodaTime" Version="10.0.0" />
+    <!-- Health checks по DbContext: тот же EF-стек, поэтому одна версия с ним. -->
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Планировщик и время">
+    <!-- Quartz тремя пакетами: хостинг-интеграция (Quartz.Extensions.Hosting) и
+         JSON-сериализация JobDataMap (Quartz.Serialization.Json). Версии обязаны
+         совпадать с ядром, иначе JobStore не сериализует триггеры. -->
+    <PackageVersion Include="Quartz" Version="3.14.0" />
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.14.0" />
+    <PackageVersion Include="Quartz.Serialization.Json" Version="3.14.0" />
+    <!-- TimeZoneConverter: преобразование IANA/Windows id таймзон для расписаний. -->
+    <PackageVersion Include="TimeZoneConverter" Version="8.0.1" />
+    <PackageVersion Include="NodaTime" Version="3.3.7" />
+  </ItemGroup>
+
+  <ItemGroup Label="Валидация">
+    <!-- FluentValidation 12 (ядро) и FluentValidation.AspNetCore 11 (интеграция с
+         MVC) — разные линии: ASP.NET-пакет ещё не переиздан под 12.x и тянет
+         ядро транзитивно. Версии держим явно, чтобы расхождение было видно здесь. -->
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
+    <PackageVersion Include="FluentValidation.AspNetCore" Version="11.3.1" />
+  </ItemGroup>
+
+  <ItemGroup Label="Логирование">
+    <PackageVersion Include="Serilog.AspNetCore" Version="11.0.0" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="HTTP и Redis">
+    <!-- Resilience для HttpClients в Infrastructure: retry/circuit-breaker для
+         внешних API (Matoi). -->
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.0.0" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
+  </ItemGroup>
+
+  <ItemGroup Label="OpenAPI и Swagger">
+    <!-- Microsoft.OpenApi 3.x и Swashbuckle 11.x идут парой: Swashbuckle 11
+         требует OpenApi >= 3.x, и без явного пина транзитивная версия расходилась
+         бы с той, что использует код генерации документа. -->
+    <PackageVersion Include="Microsoft.OpenApi" Version="3.11.0" />
+    <PackageVersion Include="Swashbuckle.AspNetCore" Version="11.0.1" />
+  </ItemGroup>
+</Project>
