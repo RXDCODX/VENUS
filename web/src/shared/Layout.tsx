@@ -1,17 +1,19 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-
-const nav = [
-  { to: '/', label: 'Dashboard', end: true },
-  { to: '/configs', label: 'Configs' },
-  { to: '/queue', label: 'Queue' },
-  { to: '/history', label: 'History' },
-  { to: '/errors', label: 'Errors' },
-  { to: '/system', label: 'System' },
-]
+import { useI18n } from '../i18n/I18nContext'
+import LocaleSwitcher from '../i18n/LocaleSwitcher'
 
 export default function Layout() {
   const { user, logout } = useAuth()
+  const { t } = useI18n()
+  const nav = [
+    { to: '/', label: t.nav.dashboard, end: true },
+    { to: '/configs', label: t.nav.configs },
+    { to: '/queue', label: t.nav.queue },
+    { to: '/history', label: t.nav.history },
+    { to: '/errors', label: t.nav.errors },
+    { to: '/system', label: t.nav.system },
+  ]
   return (
     <div className="min-h-screen flex bg-slate-950 text-slate-100">
       <aside className="w-56 bg-slate-900 border-r border-slate-800 p-4 flex flex-col">
@@ -32,7 +34,8 @@ export default function Layout() {
         </nav>
         <div className="mt-4 border-t border-slate-800 pt-3 text-sm text-slate-400">
           <div className="mb-2">{user?.userName}</div>
-          <button onClick={logout} className="w-full px-3 py-2 rounded bg-slate-800 hover:bg-slate-700 text-left">Logout</button>
+          <div className="mb-2"><LocaleSwitcher /></div>
+          <button onClick={logout} className="w-full px-3 py-2 rounded bg-slate-800 hover:bg-slate-700 text-left">{t.nav.logout}</button>
         </div>
       </aside>
       <main className="flex-1 p-6 overflow-auto">
