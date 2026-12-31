@@ -156,9 +156,11 @@ public sealed class TelegramClient : ITelegramClient
             return new TelegramErrorInfo(TelegramErrorCategory.Temporary, status, code, desc, null, true);
 
         var dlow = (desc ?? "").ToLowerInvariant();
-        if (dlow.Contains("not enough rights") || dlow.Contains("have no rights") || dlow.Contains("need administrator"))
+        if (dlow.Contains("not enough rights") || dlow.Contains("have no rights") || dlow.Contains("need administrator")
+            || dlow.Contains("not a member") || dlow.Contains("chat_write_forbidden") || dlow.Contains("chat_admin_required"))
             return new TelegramErrorInfo(TelegramErrorCategory.NoRights, status, code, desc, null, false);
-        if (dlow.Contains("chat not found") || dlow.Contains("chat_id is empty") || dlow.Contains("peer_id_invalid"))
+        if (dlow.Contains("chat not found") || dlow.Contains("chat_id is empty") || dlow.Contains("peer_id_invalid")
+            || dlow.Contains("bot was blocked") || dlow.Contains("channel_private"))
             return new TelegramErrorInfo(TelegramErrorCategory.InvalidChat, status, code, desc, null, false);
         if (dlow.Contains("wrong type") || dlow.Contains("wrong file") || dlow.Contains("photo_invalid") || dlow.Contains("too big"))
             return new TelegramErrorInfo(TelegramErrorCategory.BadMedia, status, code, desc, null, false);

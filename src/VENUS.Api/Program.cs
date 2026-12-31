@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using VENUS.Application;
+using VENUS.Common.Localization;
 using VENUS.Infrastructure;
 using VENUS.Infrastructure.Data;
 using VENUS.Infrastructure.Identity;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Serilog;
 using System.Threading.RateLimiting;
 
@@ -76,7 +78,23 @@ builder.Services.AddAntiforgery(options =>
 });
 
 builder.Services.AddAuthorization();
-builder.Services.AddControllers();
+builder.Services.AddLocalization();
+builder.Services.Configure<RequestLocalizationOptions>(LocalizationDefaults.ConfigureRequestLocalization);
+builder.Services.AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var localizer = context.HttpContext.RequestServices.GetRequiredService<IStringLocalizer<Messages>>();
+            var problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = localizer["problem.bad_request_title"].Value,
+                Detail = localizer["problem.bad_request_detail"].Value
+            };
+            return new BadRequestObjectResult(problem) { ContentTypes = { "application/problem+json" } };
+        };
+    });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -138,6 +156,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseSerilogRequestLogging();
+app.UseRequestLocalization();
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
