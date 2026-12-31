@@ -1,15 +1,18 @@
 using System.Text.Json;
 using VENUS.Application.DTOs;
+using VENUS.Application.Localization;
 using VENUS.Application.Providers;
 using VENUS.Application.Services;
 using VENUS.Application.Telegram;
 using VENUS.Common;
+using VENUS.Common.Localization;
 using VENUS.Domain.Entities;
 using VENUS.Domain.Enums;
 using VENUS.Infrastructure.Data;
 using VENUS.Infrastructure.Providers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using NodaTime;
 using Npgsql;
@@ -27,11 +30,12 @@ public sealed class PublicationService : IPublicationService
     private readonly ITelegramClient _telegram;
     private readonly ILogger<PublicationService> _logger;
     private readonly IConfiguration _config;
+    private readonly IStringLocalizer<Messages> _localizer;
     private readonly string _instanceId;
 
-    public PublicationService(AppDbContext db, AppClock clock, IProviderRegistry registry, IMediaFetcher mediaFetcher, ITelegramClient telegram, ILogger<PublicationService> logger, IConfiguration config)
+    public PublicationService(AppDbContext db, AppClock clock, IProviderRegistry registry, IMediaFetcher mediaFetcher, ITelegramClient telegram, ILogger<PublicationService> logger, IConfiguration config, IStringLocalizer<Messages> localizer)
     {
-        _db = db; _clock = clock; _registry = registry; _mediaFetcher = mediaFetcher; _telegram = telegram; _logger = logger; _config = config;
+        _db = db; _clock = clock; _registry = registry; _mediaFetcher = mediaFetcher; _telegram = telegram; _logger = logger; _config = config; _localizer = localizer;
         _instanceId = config["APP:INSTANCE_ID"] is { Length: > 0 } id ? id : Environment.MachineName + "-" + Environment.ProcessId;
     }
 
@@ -63,9 +67,9 @@ public sealed class PublicationService : IPublicationService
     public async Task<Result> CancelAsync(Guid id, string? userId, CancellationToken ct = default)
     {
         var p = await _db.Publications.FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (p == null) return Result.Fail("not_found", "Publication not found");
+        if (p == null) return Result.Fail("not_found", _localizer["publication.not_found"].Value);
         if (p.Status is PublicationStatus.Published or PublicationStatus.Sending or PublicationStatus.Claimed)
-            return Result.Fail("invalid_state", "Cannot cancel publication in current state");
+            return Result.Fail("invalid_state", _localizer["publication.cannot_cancel"].Value);
         p.Status = PublicationStatus.Cancelled;
         p.UpdatedAt = _clock.Now;
         _db.AuditEvents.Add(Audit(userId, "publication.cancel", "publication", id.ToString(), null));
@@ -76,9 +80,9 @@ public sealed class PublicationService : IPublicationService
     public async Task<Result> RetryAsync(Guid id, string? userId, CancellationToken ct = default)
     {
         var p = await _db.Publications.FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (p == null) return Result.Fail("not_found", "Publication not found");
+        if (p == null) return Result.Fail("not_found", _localizer["publication.not_found"].Value);
         if (p.Status is not (PublicationStatus.FailedPermanent or PublicationStatus.DeliveryUnknown or PublicationStatus.RetryWait))
-            return Result.Fail("invalid_state", "Publication is not in a retryable state");
+            return Result.Fail("invalid_state", _localizer["publication.not_retryable"].Value);
         p.Status = PublicationStatus.Scheduled;
         p.NextAttemptAt = null;
         p.UpdatedAt = _clock.Now;
@@ -90,8 +94,8 @@ public sealed class PublicationService : IPublicationService
     public async Task<Result> ResolveUnknownAsync(Guid id, string action, string? messageId, string? userId, CancellationToken ct = default)
     {
         var p = await _db.Publications.FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (p == null) return Result.Fail("not_found", "Publication not found");
-        if (p.Status != PublicationStatus.DeliveryUnknown) return Result.Fail("invalid_state", "Publication is not DELIVERY_UNKNOWN");
+        if (p == null) return Result.Fail("not_found", _localizer["publication.not_found"].Value);
+        if (p.Status != PublicationStatus.DeliveryUnknown) return Result.Fail("invalid_state", _localizer["publication.not_delivery_unknown"].Value);
         switch (action?.ToLowerInvariant())
         {
             case "mark_published":
@@ -107,7 +111,7 @@ public sealed class PublicationService : IPublicationService
                 p.NextAttemptAt = _clock.Now;
                 break;
             default:
-                return Result.Fail("validation_error", "Unknown action");
+                return Result.Fail("validation_error", _localizer["publication.unknown_action"].Value);
         }
         p.UpdatedAt = _clock.Now;
         _db.AuditEvents.Add(Audit(userId, "publication.resolve_unknown", "publication", id.ToString(), new { action, messageId }));
@@ -157,7 +161,7 @@ public sealed class PublicationService : IPublicationService
             if (!_registry.Contains(provider))
             {
                 _logger.LogWarning("Provider key '{ProviderKey}' is not registered in the provider catalog; skipping it", provider);
-                await UpsertProviderHealth(provider, false, "provider_not_registered", "Provider key is not registered in the provider catalog", null, ct);
+                await UpsertProviderHealth(provider, false, StoredErrorCodes.ProviderNotRegistered, null, null, ct);
                 continue;
             }
 
@@ -165,17 +169,17 @@ public sealed class PublicationService : IPublicationService
             var search = await _registry.Get(provider).SearchAsync(query, ct);
             if (search.State == ProviderSearchState.RateLimited)
             {
-                await UpsertProviderHealth(provider, false, "rate_limited", search.ErrorMessage, search.RetryAfterSeconds, ct);
+                await UpsertProviderHealth(provider, false, StoredErrorCodes.RateLimited, search.ErrorMessage, search.RetryAfterSeconds, ct);
                 continue;
             }
             if (search.State == ProviderSearchState.Unauthorized)
             {
-                await UpsertProviderHealth(provider, false, "unauthorized", search.ErrorMessage, null, ct);
+                await UpsertProviderHealth(provider, false, StoredErrorCodes.Unauthorized, search.ErrorMessage, null, ct);
                 break;
             }
             if (search.State != ProviderSearchState.Success)
             {
-                await UpsertProviderHealth(provider, false, search.ErrorCode ?? search.State.ToString(), search.ErrorMessage, null, ct);
+                await UpsertProviderHealth(provider, false, StoredErrorCodes.ForProviderState(search.State), search.ErrorMessage, null, ct);
                 continue;
             }
 
@@ -223,8 +227,8 @@ public sealed class PublicationService : IPublicationService
 
         config.SearchPageCursor = page + 1;
         config.LastSearchAt = _clock.Now;
-        config.LastErrorCode = created == 0 ? "no_results" : null;
-        config.LastErrorMessage = created == 0 ? "No suitable posts found in this cycle" : null;
+        config.LastErrorCode = created == 0 ? StoredErrorCodes.NoResults : null;
+        config.LastErrorMessage = null;
         try { await _db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex)
         {
@@ -322,12 +326,12 @@ RETURNING p.id;";
         var fileUrl = pub.Candidate?.MatoiFileUrl ?? pub.Candidate?.FileUrl ?? pub.Candidate?.SampleUrl;
         if (string.IsNullOrWhiteSpace(fileUrl))
         {
-            await FinalizeAttempt(pub, attempt, false, null, new TelegramErrorInfo(TelegramErrorCategory.BadMedia, null, "no_url", "No file URL", null, false), ct);
+            await FinalizeAttempt(pub, attempt, false, null, new TelegramErrorInfo(TelegramErrorCategory.BadMedia, null, "no_url", null, null, false), ct);
             return;
         }
 
         Uri uri;
-        try { uri = new Uri(fileUrl, UriKind.Absolute); } catch { await FinalizeAttempt(pub, attempt, false, null, new TelegramErrorInfo(TelegramErrorCategory.BadMedia, null, "bad_url", "Invalid file URL", null, false), ct); return; }
+        try { uri = new Uri(fileUrl, UriKind.Absolute); } catch { await FinalizeAttempt(pub, attempt, false, null, new TelegramErrorInfo(TelegramErrorCategory.BadMedia, null, "bad_url", null, null, false), ct); return; }
 
         TelegramSendResult sendResult;
         try
@@ -336,7 +340,7 @@ RETURNING p.id;";
             using var media = await _mediaFetcher.OpenAsync(uri, MediaLimits.ImageOnly(maxBytes), ct);
             if (!media.Success || media.Stream == null)
             {
-                await FinalizeAttempt(pub, attempt, false, null, new TelegramErrorInfo(TelegramErrorCategory.BadMedia, null, media.ErrorCode, media.ErrorMessage ?? "Failed to download media", null, true), ct);
+                await FinalizeAttempt(pub, attempt, false, null, new TelegramErrorInfo(TelegramErrorCategory.BadMedia, null, media.ErrorCode, media.ErrorMessage, null, true), ct);
                 return;
             }
             var caption = (pub.Candidate?.Tags?.Count ?? 0) > 0 ? string.Join(" ", pub.Candidate!.Tags.Take(10).Select(t => "#" + t.Replace("-", "_").Replace(" ", "_"))) : null;
@@ -361,12 +365,14 @@ RETURNING p.id;";
     private async Task FinalizeAttempt(Publication pub, PublicationAttempt attempt, bool success, string? messageId, TelegramErrorInfo? error, CancellationToken ct)
     {
         var now = _clock.Now;
+        var errorCode = error is null ? null : StoredErrorCodes.ForTelegramCategory(error.Category);
+        var rawDetail = RawDetail(error);
         attempt.FinishedAt = now;
         attempt.TelegramMessageId = messageId;
         attempt.HttpStatus = error?.HttpStatus;
-        attempt.TelegramErrorCode = error?.Code;
+        attempt.TelegramErrorCode = errorCode;
         attempt.RetryAfterSeconds = error?.RetryAfterSeconds;
-        attempt.ErrorMessage = error?.Description;
+        attempt.ErrorMessage = rawDetail;
 
         if (success)
         {
@@ -383,8 +389,8 @@ RETURNING p.id;";
         {
             attempt.Status = AttemptStatus.Unknown;
             pub.Status = PublicationStatus.DeliveryUnknown;
-            pub.LastErrorCode = error.Code;
-            pub.LastErrorMessage = error.Description;
+            pub.LastErrorCode = errorCode ?? StoredErrorCodes.TelegramUnknownDelivery;
+            pub.LastErrorMessage = rawDetail;
         }
         else if (error?.Retryable == true && pub.AttemptCount < 5)
         {
@@ -393,15 +399,15 @@ RETURNING p.id;";
             var delaySeconds = error.RetryAfterSeconds ?? (int)Math.Min(600, 30 * Math.Pow(2, pub.AttemptCount - 1));
             delaySeconds += Random.Shared.Next(0, 5);
             pub.NextAttemptAt = now + Duration.FromSeconds(delaySeconds);
-            pub.LastErrorCode = error.Code;
-            pub.LastErrorMessage = error.Description;
+            pub.LastErrorCode = errorCode ?? StoredErrorCodes.TelegramUnknown;
+            pub.LastErrorMessage = rawDetail;
         }
         else
         {
             attempt.Status = AttemptStatus.Failed;
             pub.Status = PublicationStatus.FailedPermanent;
-            pub.LastErrorCode = error?.Code ?? "failed";
-            pub.LastErrorMessage = error?.Description ?? "Failed";
+            pub.LastErrorCode = errorCode ?? StoredErrorCodes.PublishingFailed;
+            pub.LastErrorMessage = rawDetail;
         }
 
         pub.ClaimedAt = null;
@@ -431,8 +437,8 @@ RETURNING p.id;";
         foreach (var p in sending)
         {
             p.Status = PublicationStatus.DeliveryUnknown;
-            p.LastErrorCode = "lease_expired";
-            p.LastErrorMessage = "Lease expired while sending; delivery outcome unknown";
+            p.LastErrorCode = StoredErrorCodes.LeaseExpired;
+            p.LastErrorMessage = null;
             p.ClaimedAt = null; p.ClaimedBy = null; p.LeaseUntil = null; p.UpdatedAt = now;
             recovered++;
         }
@@ -503,13 +509,24 @@ RETURNING p.id;";
     private AuditEvent Audit(string? userId, string action, string entityType, string? entityId, object? details)
         => new() { Id = Guid.NewGuid(), UserId = userId, Action = action, EntityType = entityType, EntityId = entityId, DetailsJson = details == null ? null : JsonSerializer.Serialize(details), CreatedAt = _clock.Now };
 
-    private static PublicationResponse ToResponse(Publication p)
+    private static string? RawDetail(TelegramErrorInfo? error)
+    {
+        if (error is null) return null;
+        if (!string.IsNullOrWhiteSpace(error.Description) && !StoredErrorClassifier.IsKnownFixedMessage(error.Description))
+            return error.Description;
+        if (!string.IsNullOrWhiteSpace(error.Code) && !int.TryParse(error.Code, out _))
+            return error.Code;
+        return null;
+    }
+
+    private PublicationResponse ToResponse(Publication p)
     {
         var c = p.Candidate;
+        var error = StoredErrorFormatter.Format(_localizer, p.LastErrorCode, p.LastErrorMessage);
         return new PublicationResponse(
             p.Id, p.ConfigId, p.CandidateId, p.Status.ToString(),
             p.ScheduledAt?.ToString(), p.PublishedAt?.ToString(), p.TelegramMessageId,
-            p.AttemptCount, p.NextAttemptAt?.ToString(), p.LastErrorCode, p.LastErrorMessage,
+            p.AttemptCount, p.NextAttemptAt?.ToString(), error.Code, error.Message,
             c?.ProviderKey ?? "", c?.ExternalPostId ?? "", c?.PreviewUrl ?? c?.SampleUrl, c?.FileUrl ?? c?.MatoiFileUrl,
             c?.RatingNormalized.ToString(), c?.SourceUrl, p.CreatedAt.ToString());
     }
