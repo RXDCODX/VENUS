@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { dictionaries, type Dictionary } from './dictionary'
-import { formatDateTime, formatNumber as formatNumberIntl } from './format'
+import { formatDateTime, formatDateTimeInTimeZone, formatNumber as formatNumberIntl } from './format'
 import { readStoredLocale, setActiveLocale, type Locale } from './locale'
 
 type I18nContextValue = {
@@ -9,6 +9,7 @@ type I18nContextValue = {
   setLocale: (locale: Locale) => void
   t: Dictionary
   formatDate: (value: string | null | undefined, fallback?: string) => string
+  formatDateInTimeZone: (value: string | null | undefined, timeZone: string | null | undefined, fallback?: string) => string
   formatNumber: (value: number) => string
   statusLabel: (status: string | null | undefined) => string
   ratingLabel: (rating: string | null | undefined) => string
@@ -45,6 +46,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setLocale,
       t,
       formatDate: (v, fallback) => formatDateTime(locale, v, fallback),
+      formatDateInTimeZone: (v, timeZone, fallback) => formatDateTimeInTimeZone(locale, v, timeZone, fallback),
       formatNumber: (v) => formatNumberIntl(locale, v),
       statusLabel: (v) => lookup(t.status, v),
       ratingLabel: (v) => lookup(t.rating, v),

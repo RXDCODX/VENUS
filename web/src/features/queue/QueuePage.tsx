@@ -50,7 +50,7 @@ export default function QueuePage() {
                 </td>
                 <td className="p-3 text-xs text-slate-300">{formatDate(p.scheduledAt)}</td>
                 <td className="p-3"><span className="px-2 py-1 rounded bg-slate-800 text-xs">{statusLabel(p.status)}</span></td>
-                <td className="p-3 text-xs text-amber-300 max-w-xs truncate" title={p.lastErrorMessage || ''}>{p.lastErrorCode || ''} {p.lastErrorMessage || ''}</td>
+                <td className="p-3 text-xs text-amber-300 max-w-xs truncate" title={p.lastErrorMessage || undefined}>{p.lastErrorMessage || ''}</td>
                 <td className="p-3 space-x-2">
                   <button onClick={() => cancel.mutate(p.id)} className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">{t.queue.cancel}</button>
                   {(p.status === 'FailedPermanent' || p.status === 'RetryWait' || p.status === 'DeliveryUnknown') && (

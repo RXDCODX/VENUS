@@ -2,7 +2,9 @@ using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using VENUS.Application.Localization;
+using VENUS.Application.Telegram;
 using VENUS.Common.Localization;
+using VENUS.Infrastructure.Services;
 
 namespace VENUS.UnitTests.Localization;
 
@@ -105,6 +107,48 @@ public sealed class StoredErrorFormatterTests
 
         Assert.Null(display.Code);
         Assert.Null(display.Message);
+    }
+
+    [Theory]
+    [InlineData("ru", "telegram_invalid_token", "no_token", "Некорректный токен бота Telegram")]
+    [InlineData("en", "telegram_invalid_token", "timeout", "Invalid Telegram bot token")]
+    [InlineData("ru", "telegram_unknown_delivery", "timeout", "Результат доставки в Telegram неизвестен")]
+    [InlineData("en", "telegram_temporary", "exception", "Temporary Telegram error")]
+    public void Stored_internal_alias_detail_is_not_shown(
+        string culture,
+        string code,
+        string message,
+        string expectedMessage)
+    {
+        var display = Format(culture, code, message);
+
+        Assert.Equal(code, display.Code);
+        Assert.Equal(expectedMessage, display.Message);
+        Assert.DoesNotContain(message, display.Message);
+    }
+
+    [Theory]
+    [InlineData("no_token", "Bot token not configured")]
+    [InlineData("timeout", "Timeout after send started")]
+    [InlineData("no_url", null)]
+    [InlineData("exception", null)]
+    [InlineData("429", "Rate limited")]
+    public void Publication_raw_detail_drops_internal_codes(string? code, string? description)
+    {
+        var info = new TelegramErrorInfo(TelegramErrorCategory.Temporary, null, code, description, null, true);
+
+        Assert.Null(PublicationService.RawDetail(info));
+    }
+
+    [Theory]
+    [InlineData("Too Many Requests: retry after 30", "Too Many Requests: retry after 30")]
+    [InlineData(null, "ETIMEDOUT")]
+    public void Publication_raw_detail_preserves_genuine_upstream_detail(string? description, string expected)
+    {
+        var info = new TelegramErrorInfo(
+            TelegramErrorCategory.Temporary, null, description is null ? "ETIMEDOUT" : "429", description, null, true);
+
+        Assert.Equal(expected, PublicationService.RawDetail(info));
     }
 
     private static StoredErrorDisplay Format(string culture, string? code, string? message)

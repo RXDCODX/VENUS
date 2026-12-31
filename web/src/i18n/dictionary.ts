@@ -93,6 +93,7 @@ const ru = {
     schedule: 'Расписание',
     cronLabel: 'Quartz CRON (сек мин час день мес день_недели)',
     preview: 'Предпросмотр',
+    previewTimeZone: 'Часовой пояс предпросмотра',
     timeZone: 'Часовой пояс (IANA)',
     enabledLabel: 'Включена',
     searchTest: 'Тестовый поиск',
@@ -174,6 +175,7 @@ const ru = {
     Sensitive: 'Чувствительный',
     Questionable: 'Сомнительный',
     Explicit: 'Откровенный',
+    Unknown: 'Неизвестный',
   },
   health: {
     ok: 'работает',
@@ -181,6 +183,7 @@ const ru = {
     unknown: 'неизвестно',
     stopped: 'остановлено',
     not_configured: 'не настроено',
+    error: 'ошибка',
   },
 }
 
@@ -286,6 +289,7 @@ const en: Dictionary = {
     schedule: 'Schedule',
     cronLabel: 'Quartz CRON (sec min hour dom mon dow)',
     preview: 'Preview',
+    previewTimeZone: 'Preview time zone',
     timeZone: 'Time zone (IANA)',
     enabledLabel: 'Enabled',
     searchTest: 'Search test',
@@ -367,6 +371,7 @@ const en: Dictionary = {
     Sensitive: 'Sensitive',
     Questionable: 'Questionable',
     Explicit: 'Explicit',
+    Unknown: 'Unknown',
   },
   health: {
     ok: 'OK',
@@ -374,6 +379,7 @@ const en: Dictionary = {
     unknown: 'unknown',
     stopped: 'stopped',
     not_configured: 'not configured',
+    error: 'error',
   },
 }
 

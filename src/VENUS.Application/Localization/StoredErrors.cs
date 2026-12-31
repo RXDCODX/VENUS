@@ -244,6 +244,14 @@ public static class StoredErrorClassifier
         return null;
     }
 
+    public static bool IsInternalCode(string? value)
+    {
+        var trimmed = value?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return false;
+        if (int.TryParse(trimmed, out _)) return true;
+        return KnownCodeSet.Contains(trimmed) || CodeAliases.ContainsKey(trimmed);
+    }
+
     public static bool IsKnownFixedMessage(string? message)
     {
         if (string.IsNullOrWhiteSpace(message)) return true;
@@ -289,6 +297,7 @@ public static class StoredErrorFormatter
         var detail = message?.Trim();
         if (!string.IsNullOrEmpty(detail)
             && !StoredErrorClassifier.IsKnownFixedMessage(detail)
+            && !StoredErrorClassifier.IsInternalCode(detail)
             && !string.Equals(detail, code?.Trim(), StringComparison.OrdinalIgnoreCase)
             && !string.Equals(detail, normalized, StringComparison.OrdinalIgnoreCase))
         {
