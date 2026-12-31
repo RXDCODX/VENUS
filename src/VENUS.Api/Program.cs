@@ -86,7 +86,7 @@ builder.Services.AddControllers()
         options.InvalidModelStateResponseFactory = context =>
         {
             var localizer = context.HttpContext.RequestServices.GetRequiredService<IStringLocalizer<Messages>>();
-            var problem = new ProblemDetails
+            var problem = new ValidationProblemDetails(context.ModelState)
             {
                 Status = StatusCodes.Status400BadRequest,
                 Title = localizer["problem.bad_request_title"].Value,

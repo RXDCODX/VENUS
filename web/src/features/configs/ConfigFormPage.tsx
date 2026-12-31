@@ -41,7 +41,7 @@ export default function ConfigFormPage() {
   const isNew = !id
   const nav = useNavigate()
   const qc = useQueryClient()
-  const { t, formatDate, ratingLabel } = useI18n()
+  const { t, formatDateInTimeZone, ratingLabel } = useI18n()
   const [form, setForm] = useState<FormState>(empty)
   const [error, setError] = useState<string | null>(null)
   const [channel, setChannel] = useState<ChannelCheck | null>(null)
@@ -233,7 +233,12 @@ export default function ConfigFormPage() {
               <input value={form.cronExpression} onChange={e => setField('cronExpression', e.target.value)} className="flex-1 px-3 py-2 rounded bg-slate-950 border border-slate-700 font-mono text-sm" />
               <button type="button" onClick={previewCron} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">{t.configForm.preview}</button>
             </div>
-            {cronPreview.length > 0 && <ul className="text-xs text-slate-400 mt-2 space-y-1">{cronPreview.map((x, i) => <li key={i}>{formatDate(x)}</li>)}</ul>}
+            {cronPreview.length > 0 && (
+              <div className="mt-2">
+                <div className="text-xs text-slate-500">{t.configForm.previewTimeZone}: {form.timeZoneId}</div>
+                <ul className="text-xs text-slate-400 mt-1 space-y-1">{cronPreview.map((x, i) => <li key={i}>{formatDateInTimeZone(x, form.timeZoneId)}</li>)}</ul>
+              </div>
+            )}
           </div>
           <div>
             <label className="block text-sm text-slate-400 mb-1">{t.configForm.timeZone}</label>

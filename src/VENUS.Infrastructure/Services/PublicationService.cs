@@ -509,13 +509,13 @@ RETURNING p.id;";
     private AuditEvent Audit(string? userId, string action, string entityType, string? entityId, object? details)
         => new() { Id = Guid.NewGuid(), UserId = userId, Action = action, EntityType = entityType, EntityId = entityId, DetailsJson = details == null ? null : JsonSerializer.Serialize(details), CreatedAt = _clock.Now };
 
-    private static string? RawDetail(TelegramErrorInfo? error)
+    internal static string? RawDetail(TelegramErrorInfo? error)
     {
         if (error is null) return null;
         if (!string.IsNullOrWhiteSpace(error.Description) && !StoredErrorClassifier.IsKnownFixedMessage(error.Description))
-            return error.Description;
-        if (!string.IsNullOrWhiteSpace(error.Code) && !int.TryParse(error.Code, out _))
-            return error.Code;
+            return error.Description.Trim();
+        if (!string.IsNullOrWhiteSpace(error.Code) && !StoredErrorClassifier.IsInternalCode(error.Code))
+            return error.Code.Trim();
         return null;
     }
 

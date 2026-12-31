@@ -38,7 +38,7 @@ export default function ErrorsPage() {
                 <span className={`px-2 py-1 rounded text-xs ${p.status === 'DeliveryUnknown' ? 'bg-amber-900/50 text-amber-300' : p.status === 'FailedPermanent' ? 'bg-red-900/50 text-red-300' : 'bg-slate-800 text-slate-300'}`}>{statusLabel(p.status)}</span>
                 <span className="text-sm text-slate-300">{p.providerKey} #{p.externalPostId}</span>
               </div>
-              <div className="text-sm text-slate-400">{p.lastErrorCode} {p.lastErrorMessage}</div>
+              <div className="text-sm text-slate-400" title={p.lastErrorMessage || undefined}>{p.lastErrorMessage || ''}</div>
               <div className="text-xs text-slate-500">{t.errors.attempts}: {formatNumber(p.attemptCount)} · {t.errors.scheduled}: {formatDate(p.scheduledAt)} · {t.errors.next}: {formatDate(p.nextAttemptAt)}</div>
               <div className="flex flex-wrap gap-2 pt-2">
                 {p.status === 'DeliveryUnknown' && (
