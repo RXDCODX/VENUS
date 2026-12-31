@@ -9,10 +9,12 @@ import QueuePage from './features/queue/QueuePage'
 import HistoryPage from './features/history/HistoryPage'
 import ErrorsPage from './features/errors/ErrorsPage'
 import SystemPage from './features/system/SystemPage'
+import { useI18n } from './i18n/I18nContext'
 
 function Protected({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
-  if (loading) return <div className="p-8 text-gray-400">Loading...</div>
+  const { t } = useI18n()
+  if (loading) return <div className="p-8 text-gray-400">{t.common.loading}</div>
   if (!user) return <Navigate to="/login" replace />
   return <>{children}</>
 }

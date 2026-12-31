@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { getActiveLocale } from '../i18n/locale'
 
 export const api = axios.create({
   baseURL: '/',
@@ -24,6 +25,8 @@ export async function ensureXsrf() {
 }
 
 api.interceptors.request.use(async (config) => {
+  config.headers = config.headers || {}
+  ;(config.headers as any)['Accept-Language'] = getActiveLocale()
   const method = (config.method || 'get').toLowerCase()
   if (!['get', 'head', 'options'].includes(method)) {
     if (!xsrfReady) {
