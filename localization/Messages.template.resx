@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Skeleton for a new backend language.
+  1. Copy this file to Messages.<culture>.resx (for example Messages.de.resx).
+  2. Replace every TODO with a translation; keep data name attributes unchanged.
+  3. This template file itself is not compiled.
+-->
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="auth.username_password_required" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="auth.invalid_credentials" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="auth.account_locked" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="auth.logged_out" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="media.no_preview_url" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="media.invalid_preview_url" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="media.fetch_failed" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="media.content_too_large" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.not_found" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.conflict_active_channel" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.archived_cannot_enable" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.validation.name_required" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.validation.chat_id_required" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.validation.tags_required" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.validation.tags_too_long" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.validation.invalid_cron" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.validation.invalid_timezone" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.validation.provider_required" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.validation.rating_required" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.validation.max_queue_range" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.channel.chat_id_required" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.channel.not_found" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.channel.permissions_unknown" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.channel.must_be_admin" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.search.no_providers" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.search.provider_not_registered" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.search.unauthorized" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="config.search.no_results_or_unavailable" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="publication.not_found" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="publication.cannot_cancel" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="publication.not_retryable" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="publication.not_delivery_unknown" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="publication.unknown_action" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="problem.bad_request_title" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="problem.bad_request_detail" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.no_results" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.provider_not_registered" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.rate_limited" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.unauthorized" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.unsupported" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.upstream_error" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.unavailable" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.timeout" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.invalid_response" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.provider_error" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.lease_expired" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.telegram_rate_limit" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.telegram_temporary" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.telegram_network_before_send" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.telegram_unknown_delivery" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.telegram_invalid_token" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.telegram_no_rights" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.telegram_invalid_chat" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.telegram_bad_media" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.telegram_permanent" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.telegram_unknown" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.publishing_failed" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+  <data name="stored_error.unknown" xml:space="preserve">
+    <value>TODO</value>
+  </data>
+</root>

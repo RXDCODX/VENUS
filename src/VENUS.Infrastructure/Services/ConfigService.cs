@@ -1,14 +1,17 @@
 using System.Text.Json;
 using VENUS.Application.DTOs;
+using VENUS.Application.Localization;
 using VENUS.Application.Providers;
 using VENUS.Application.Services;
 using VENUS.Application.Telegram;
 using VENUS.Common;
+using VENUS.Common.Localization;
 using VENUS.Domain.Entities;
 using VENUS.Domain.Enums;
 using VENUS.Infrastructure.Data;
 using VENUS.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using NodaTime;
 using Quartz;
@@ -24,10 +27,11 @@ public sealed class ConfigService : IConfigService
     private readonly IProviderRegistry _registry;
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly ILogger<ConfigService> _logger;
+    private readonly IStringLocalizer<Messages> _localizer;
 
-    public ConfigService(AppDbContext db, AppClock clock, ITelegramClient telegram, IProviderRegistry registry, ISchedulerFactory schedulerFactory, ILogger<ConfigService> logger)
+    public ConfigService(AppDbContext db, AppClock clock, ITelegramClient telegram, IProviderRegistry registry, ISchedulerFactory schedulerFactory, ILogger<ConfigService> logger, IStringLocalizer<Messages> localizer)
     {
-        _db = db; _clock = clock; _telegram = telegram; _registry = registry; _schedulerFactory = schedulerFactory; _logger = logger;
+        _db = db; _clock = clock; _telegram = telegram; _registry = registry; _schedulerFactory = schedulerFactory; _logger = logger; _localizer = localizer;
     }
 
     public async Task<List<AutoPostConfigResponse>> GetAllAsync(CancellationToken ct = default)
@@ -98,7 +102,7 @@ public sealed class ConfigService : IConfigService
         }
         catch (DbUpdateException ex) when (IsUniqueViolation(ex))
         {
-            return Result.Fail<AutoPostConfigResponse>("conflict", "Active configuration for this Telegram channel already exists.");
+            return Result.Fail<AutoPostConfigResponse>("conflict", _localizer["config.conflict_active_channel"].Value);
         }
         return Result.Ok(ToResponse(await LoadFull(entity.Id, ct)));
     }
@@ -106,7 +110,7 @@ public sealed class ConfigService : IConfigService
     public async Task<Result<AutoPostConfigResponse>> UpdateAsync(Guid id, UpdateAutoPostConfigRequest request, string? userId, CancellationToken ct = default)
     {
         var entity = await _db.AutopostConfigs.Include(x => x.Providers).Include(x => x.Publications).FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (entity == null) return Result.Fail<AutoPostConfigResponse>("not_found", "Config not found");
+        if (entity == null) return Result.Fail<AutoPostConfigResponse>("not_found", _localizer["config.not_found"].Value);
         var validation = ValidateRequest(request.Name, request.TelegramChatId, request.TagsQuery, request.CronExpression, request.TimeZoneId, request.Providers, request.AllowedRatings, request.MaxQueueSize);
         if (validation != null) return Result.Fail<AutoPostConfigResponse>("validation_error", validation);
 
@@ -149,7 +153,7 @@ public sealed class ConfigService : IConfigService
         }
         catch (DbUpdateException ex) when (IsUniqueViolation(ex))
         {
-            return Result.Fail<AutoPostConfigResponse>("conflict", "Active configuration for this Telegram channel already exists.");
+            return Result.Fail<AutoPostConfigResponse>("conflict", _localizer["config.conflict_active_channel"].Value);
         }
         await SyncSchedulerForConfig(entity, ct);
         return Result.Ok(ToResponse(await LoadFull(entity.Id, ct)));
@@ -158,7 +162,7 @@ public sealed class ConfigService : IConfigService
     public async Task<Result> ArchiveAsync(Guid id, string? userId, CancellationToken ct = default)
     {
         var entity = await _db.AutopostConfigs.FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (entity == null) return Result.Fail("not_found", "Config not found");
+        if (entity == null) return Result.Fail("not_found", _localizer["config.not_found"].Value);
         entity.Enabled = false;
         entity.ArchivedAt = _clock.Now;
         entity.UpdatedAt = _clock.Now;
@@ -171,13 +175,13 @@ public sealed class ConfigService : IConfigService
     public async Task<Result<AutoPostConfigResponse>> EnableAsync(Guid id, string? userId, CancellationToken ct = default)
     {
         var entity = await _db.AutopostConfigs.Include(x => x.Providers).Include(x => x.Publications).FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (entity == null) return Result.Fail<AutoPostConfigResponse>("not_found", "Config not found");
-        if (entity.ArchivedAt != null) return Result.Fail<AutoPostConfigResponse>("invalid_state", "Archived config cannot be enabled");
+        if (entity == null) return Result.Fail<AutoPostConfigResponse>("not_found", _localizer["config.not_found"].Value);
+        if (entity.ArchivedAt != null) return Result.Fail<AutoPostConfigResponse>("invalid_state", _localizer["config.archived_cannot_enable"].Value);
         entity.Enabled = true;
         entity.UpdatedAt = _clock.Now;
         _db.AuditEvents.Add(Audit(userId, "config.enable", "autopost_config", entity.Id.ToString(), null));
         try { await _db.SaveChangesAsync(ct); }
-        catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Result.Fail<AutoPostConfigResponse>("conflict", "Active configuration for this Telegram channel already exists."); }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Result.Fail<AutoPostConfigResponse>("conflict", _localizer["config.conflict_active_channel"].Value); }
         await SyncSchedulerForConfig(entity, ct);
         return Result.Ok(ToResponse(await LoadFull(id, ct)));
     }
@@ -185,7 +189,7 @@ public sealed class ConfigService : IConfigService
     public async Task<Result<AutoPostConfigResponse>> DisableAsync(Guid id, string? userId, CancellationToken ct = default)
     {
         var entity = await _db.AutopostConfigs.Include(x => x.Providers).Include(x => x.Publications).FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (entity == null) return Result.Fail<AutoPostConfigResponse>("not_found", "Config not found");
+        if (entity == null) return Result.Fail<AutoPostConfigResponse>("not_found", _localizer["config.not_found"].Value);
         entity.Enabled = false;
         entity.UpdatedAt = _clock.Now;
         _db.AuditEvents.Add(Audit(userId, "config.disable", "autopost_config", entity.Id.ToString(), null));
@@ -203,7 +207,7 @@ public sealed class ConfigService : IConfigService
     public async Task<Result<SearchTestResponse>> SearchTestAsync(SearchTestRequest request, CancellationToken ct = default)
     {
         var providers = request.Providers.Where(p => p.Enabled).OrderBy(p => p.Priority).Select(p => p.ProviderKey).ToList();
-        if (providers.Count == 0) return Result.Ok(new SearchTestResponse(false, [], "No providers selected", null));
+        if (providers.Count == 0) return Result.Ok(new SearchTestResponse(false, [], _localizer["config.search.no_providers"].Value, null));
         var allowed = ParseRatings(request.AllowedRatings);
         var unknownPolicy = ParseUnknownPolicy(request.UnknownRatingPolicy);
         var tags = SplitTags(request.TagsQuery);
@@ -211,7 +215,7 @@ public sealed class ConfigService : IConfigService
         {
             // A key with no registered adapter is surfaced to the caller instead of being skipped silently.
             if (!_registry.Contains(key))
-                return Result.Ok(new SearchTestResponse(false, [], $"Provider '{key}' is not registered", key));
+                return Result.Ok(new SearchTestResponse(false, [], _localizer["config.search.provider_not_registered", key].Value, key));
 
             var query = new ProviderQuery(tags, 10, "page:1", true, allowed.ToHashSet(), unknownPolicy);
             var res = await _registry.Get(key).SearchAsync(query, ct);
@@ -230,10 +234,16 @@ public sealed class ConfigService : IConfigService
                     .ToList();
                 return Result.Ok(new SearchTestResponse(true, filtered, null, key));
             }
-            if (res.State is ProviderSearchState.Unauthorized) return Result.Ok(new SearchTestResponse(false, [], res.ErrorMessage ?? "Unauthorized", key));
+            if (res.State is ProviderSearchState.Unauthorized)
+            {
+                var summary = _localizer["config.search.unauthorized"].Value;
+                var raw = res.ErrorMessage?.Trim();
+                var message = StoredErrorClassifier.IsKnownFixedMessage(raw) ? summary : $"{summary}: {raw}";
+                return Result.Ok(new SearchTestResponse(false, [], message, key));
+            }
             // else try next
         }
-        return Result.Ok(new SearchTestResponse(false, [], "No results or providers unavailable", null));
+        return Result.Ok(new SearchTestResponse(false, [], _localizer["config.search.no_results_or_unavailable"].Value, null));
     }
 
     public async Task SyncSchedulersAsync(CancellationToken ct = default)
@@ -248,27 +258,27 @@ public sealed class ConfigService : IConfigService
 
     private async Task<TelegramChannelCheckResponse> CheckChannelInternal(string chatId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(chatId)) return new TelegramChannelCheckResponse(false, null, null, null, null, false, "Chat ID is required");
+        if (string.IsNullOrWhiteSpace(chatId)) return new TelegramChannelCheckResponse(false, null, null, null, null, false, _localizer["config.channel.chat_id_required"].Value);
         var chat = await _telegram.GetChatAsync(chatId, ct);
-        if (chat == null) return new TelegramChannelCheckResponse(false, null, null, null, null, false, "Chat not found or bot cannot access it");
+        if (chat == null) return new TelegramChannelCheckResponse(false, null, null, null, null, false, _localizer["config.channel.not_found"].Value);
         var member = await _telegram.GetMyChatMemberAsync(chat.Id, ct);
         var canPost = member?.CanPostMessages ?? false;
         var ok = member != null && (member.Status is "administrator" or "creator") && canPost;
-        var err = ok ? null : (member == null ? "Cannot determine bot permissions" : "Bot must be admin with post permission");
+        var err = ok ? null : (member == null ? _localizer["config.channel.permissions_unknown"].Value : _localizer["config.channel.must_be_admin"].Value);
         return new TelegramChannelCheckResponse(ok, chat.Id, chat.Title, chat.Username, chat.Type, canPost, err);
     }
 
     private string? ValidateRequest(string name, string chatId, string tags, string cron, string tz, List<ProviderConfigDto> providers, List<string> ratings, int maxQueue)
     {
-        if (string.IsNullOrWhiteSpace(name)) return "Name is required";
-        if (string.IsNullOrWhiteSpace(chatId)) return "Telegram chat ID is required";
-        if (string.IsNullOrWhiteSpace(tags)) return "Tags query is required";
-        if (tags.Length > 2000) return "Tags query too long";
-        if (!CronHelper.IsValid(cron)) return "Invalid Quartz cron expression";
-        try { TimeZoneConverter.TZConvert.GetTimeZoneInfo(tz); } catch { return "Invalid time zone"; }
-        if (providers == null || providers.Count == 0 || !providers.Any(p => p.Enabled)) return "At least one enabled provider is required";
-        if (ParseRatings(ratings).Count == 0) return "At least one allowed rating is required";
-        if (maxQueue < 1 || maxQueue > 1000) return "Max queue size out of range";
+        if (string.IsNullOrWhiteSpace(name)) return _localizer["config.validation.name_required"].Value;
+        if (string.IsNullOrWhiteSpace(chatId)) return _localizer["config.validation.chat_id_required"].Value;
+        if (string.IsNullOrWhiteSpace(tags)) return _localizer["config.validation.tags_required"].Value;
+        if (tags.Length > 2000) return _localizer["config.validation.tags_too_long"].Value;
+        if (!CronHelper.IsValid(cron)) return _localizer["config.validation.invalid_cron"].Value;
+        try { TimeZoneConverter.TZConvert.GetTimeZoneInfo(tz); } catch { return _localizer["config.validation.invalid_timezone"].Value; }
+        if (providers == null || providers.Count == 0 || !providers.Any(p => p.Enabled)) return _localizer["config.validation.provider_required"].Value;
+        if (ParseRatings(ratings).Count == 0) return _localizer["config.validation.rating_required"].Value;
+        if (maxQueue < 1 || maxQueue > 1000) return _localizer["config.validation.max_queue_range"].Value;
         return null;
     }
 
@@ -279,12 +289,13 @@ public sealed class ConfigService : IConfigService
     {
         var now = _clock.Now;
         var queueCount = c.Publications?.Count(p => p.Status is PublicationStatus.Queued or PublicationStatus.Scheduled or PublicationStatus.Claimed or PublicationStatus.Sending or PublicationStatus.RetryWait or PublicationStatus.DeliveryUnknown) ?? 0;
+        var error = StoredErrorFormatter.Format(_localizer, c.LastErrorCode, c.LastErrorMessage);
         return new AutoPostConfigResponse(
             c.Id, c.Name, c.Enabled, c.ArchivedAt?.ToString(), c.TelegramChatId, c.TelegramChatTitle, c.TelegramChatUsername,
             c.CronExpression, c.TimeZoneId, c.TagsQuery,
             c.AllowedRatings.Select(r => r.ToString()).ToList(),
             c.UnknownRatingPolicy.ToString(), c.ProviderStrategy.ToString(), c.PostsPerTick, c.MaxQueueSize, c.SearchPageCursor,
-            c.LastSearchAt?.ToString(), c.LastPublishAt?.ToString(), c.LastErrorCode, c.LastErrorMessage,
+            c.LastSearchAt?.ToString(), c.LastPublishAt?.ToString(), error.Code, error.Message,
             c.CreatedAt.ToString(), c.UpdatedAt.ToString(),
             c.Providers.OrderBy(p => p.Priority).Select(p => new ProviderConfigDto(p.ProviderKey, p.Priority, p.Enabled)).ToList(),
             queueCount);

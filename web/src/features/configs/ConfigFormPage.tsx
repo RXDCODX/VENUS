@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import type { ChannelCheck, Config, ProviderConfig, SearchTestResponse } from '../../api/types'
+import { useI18n } from '../../i18n/I18nContext'
 
 const ALL_RATINGS = ['General', 'Sensitive', 'Questionable', 'Explicit']
 const DEFAULT_PROVIDERS = ['danbooru', 'gelbooru', 'safebooru', 'yandere', 'konachan', 'rule34']
@@ -40,6 +41,7 @@ export default function ConfigFormPage() {
   const isNew = !id
   const nav = useNavigate()
   const qc = useQueryClient()
+  const { t, formatDateInTimeZone, ratingLabel } = useI18n()
   const [form, setForm] = useState<FormState>(empty)
   const [error, setError] = useState<string | null>(null)
   const [channel, setChannel] = useState<ChannelCheck | null>(null)
@@ -91,7 +93,7 @@ export default function ConfigFormPage() {
       qc.invalidateQueries({ queryKey: ['config', id] })
       nav(`/configs/${data?.id || id}`)
     },
-    onError: (e: any) => setError(e?.response?.data?.detail || e?.response?.data?.title || e?.message || 'Save failed'),
+    onError: (e: any) => setError(e?.response?.data?.detail || e?.response?.data?.title || e?.message || t.configForm.saveFailed),
   })
 
   const checkChannel = async () => {
@@ -103,10 +105,10 @@ export default function ConfigFormPage() {
         const res = await api.post<ChannelCheck>(`/api/v1/configs/${id}/validate`)
         setChannel(res.data)
       } else {
-        setChannel({ ok: false, canPost: false, error: 'Save config first to validate channel with bot, or ensure bot is added to the channel.' })
+        setChannel({ ok: false, canPost: false, error: t.configForm.channelCheckBeforeSave })
       }
     } catch (e: any) {
-      setChannel({ ok: false, canPost: false, error: e?.response?.data?.detail || 'Check failed' })
+      setChannel({ ok: false, canPost: false, error: e?.response?.data?.detail || t.configForm.checkFailed })
     }
   }
 
@@ -129,7 +131,7 @@ export default function ConfigFormPage() {
       })
       setSearchResult(res.data)
     } catch (e: any) {
-      setSearchResult({ ok: false, results: [], error: e?.response?.data?.detail || 'Search failed' })
+      setSearchResult({ ok: false, results: [], error: e?.response?.data?.detail || t.configForm.searchFailed })
     }
   }
 
@@ -149,112 +151,117 @@ export default function ConfigFormPage() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">{isNew ? 'New configuration' : 'Edit configuration'}</h1>
-        <button onClick={() => nav('/configs')} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">Back</button>
+        <h1 className="text-2xl font-semibold">{isNew ? t.configForm.newTitle : t.configForm.editTitle}</h1>
+        <button onClick={() => nav('/configs')} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">{t.common.back}</button>
       </div>
       {error && <div className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded p-3">{error}</div>}
 
       <section className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-4">
-        <h2 className="font-semibold">Basics</h2>
+        <h2 className="font-semibold">{t.configForm.basics}</h2>
         <div className="grid md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm text-slate-400 mb-1">Name</label>
+            <label className="block text-sm text-slate-400 mb-1">{t.configForm.name}</label>
             <input value={form.name} onChange={e => setField('name', e.target.value)} className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700" />
           </div>
           <div>
-            <label className="block text-sm text-slate-400 mb-1">Telegram chat ID (@channel or numeric)</label>
+            <label className="block text-sm text-slate-400 mb-1">{t.configForm.telegramChatId}</label>
             <div className="flex gap-2">
               <input value={form.telegramChatId} onChange={e => setField('telegramChatId', e.target.value)} className="flex-1 px-3 py-2 rounded bg-slate-950 border border-slate-700" />
-              <button type="button" onClick={checkChannel} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">Check</button>
+              <button type="button" onClick={checkChannel} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">{t.configForm.check}</button>
             </div>
-            {channel && <div className={`text-sm mt-1 ${channel.ok ? 'text-emerald-400' : 'text-amber-400'}`}>{channel.ok ? `OK: ${channel.title || channel.chatId} (can post: ${String(channel.canPost)})` : channel.error}</div>}
+            {channel && <div className={`text-sm mt-1 ${channel.ok ? 'text-emerald-400' : 'text-amber-400'}`}>{channel.ok ? t.configForm.channelOk(channel.title || channel.chatId || '—', channel.canPost) : channel.error}</div>}
           </div>
           <div className="md:col-span-2">
-            <label className="block text-sm text-slate-400 mb-1">Tags query</label>
-            <input value={form.tagsQuery} onChange={e => setField('tagsQuery', e.target.value)} className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700" placeholder="e.g. 1girl solo landscape" />
+            <label className="block text-sm text-slate-400 mb-1">{t.configForm.tagsQuery}</label>
+            <input value={form.tagsQuery} onChange={e => setField('tagsQuery', e.target.value)} className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700" placeholder={t.configForm.tagsPlaceholder} />
           </div>
         </div>
       </section>
 
       <section className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-4">
-        <h2 className="font-semibold">Providers & ratings</h2>
+        <h2 className="font-semibold">{t.configForm.providersRatings}</h2>
         <div className="space-y-2">
           {form.providers.map((p, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
               <select value={p.providerKey} onChange={e => updateProvider(i, { providerKey: e.target.value })} className="px-3 py-2 rounded bg-slate-950 border border-slate-700">
                 {(providerOptions.length ? providerOptions : DEFAULT_PROVIDERS).map(k => <option key={k} value={k}>{k}</option>)}
               </select>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.enabled} onChange={e => updateProvider(i, { enabled: e.target.checked })} /> enabled</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.enabled} onChange={e => updateProvider(i, { enabled: e.target.checked })} /> {t.configForm.enabled}</label>
               <button type="button" onClick={() => moveProvider(i, -1)} className="px-2 py-1 rounded bg-slate-800">↑</button>
               <button type="button" onClick={() => moveProvider(i, 1)} className="px-2 py-1 rounded bg-slate-800">↓</button>
-              <button type="button" onClick={() => removeProvider(i)} className="px-2 py-1 rounded bg-red-900/40 text-red-200">Remove</button>
+              <button type="button" onClick={() => removeProvider(i)} className="px-2 py-1 rounded bg-red-900/40 text-red-200">{t.configForm.remove}</button>
             </div>
           ))}
-          <button type="button" onClick={addProvider} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">Add provider</button>
+          <button type="button" onClick={addProvider} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">{t.configForm.addProvider}</button>
         </div>
         <div className="grid md:grid-cols-3 gap-4">
           <div>
-            <label className="block text-sm text-slate-400 mb-1">Strategy</label>
+            <label className="block text-sm text-slate-400 mb-1">{t.configForm.strategy}</label>
             <select value={form.providerStrategy} onChange={e => setField('providerStrategy', e.target.value)} className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700">
-              <option value="Single">Single</option>
-              <option value="PriorityFailover">PriorityFailover</option>
+              <option value="Single">{t.configForm.strategyLabels.Single}</option>
+              <option value="PriorityFailover">{t.configForm.strategyLabels.PriorityFailover}</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm text-slate-400 mb-1">Unknown rating policy</label>
+            <label className="block text-sm text-slate-400 mb-1">{t.configForm.unknownRatingPolicy}</label>
             <select value={form.unknownRatingPolicy} onChange={e => setField('unknownRatingPolicy', e.target.value)} className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700">
-              <option value="Reject">Reject</option>
-              <option value="Allow">Allow</option>
+              <option value="Reject">{t.configForm.policyLabels.Reject}</option>
+              <option value="Allow">{t.configForm.policyLabels.Allow}</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm text-slate-400 mb-1">Max queue size</label>
+            <label className="block text-sm text-slate-400 mb-1">{t.configForm.maxQueueSize}</label>
             <input type="number" value={form.maxQueueSize} onChange={e => setField('maxQueueSize', Number(e.target.value))} className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700" />
           </div>
         </div>
         <div>
-          <label className="block text-sm text-slate-400 mb-1">Allowed ratings (default: General only)</label>
+          <label className="block text-sm text-slate-400 mb-1">{t.configForm.allowedRatings}</label>
           <div className="flex flex-wrap gap-3">
             {ALL_RATINGS.map(r => (
-              <label key={r} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.allowedRatings.includes(r)} onChange={() => toggleRating(r)} /> {r}</label>
+              <label key={r} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.allowedRatings.includes(r)} onChange={() => toggleRating(r)} /> {ratingLabel(r)}</label>
             ))}
           </div>
         </div>
       </section>
 
       <section className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-4">
-        <h2 className="font-semibold">Schedule</h2>
+        <h2 className="font-semibold">{t.configForm.schedule}</h2>
         <div className="grid md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm text-slate-400 mb-1">Quartz CRON (sec min hour dom mon dow)</label>
+            <label className="block text-sm text-slate-400 mb-1">{t.configForm.cronLabel}</label>
             <div className="flex gap-2">
               <input value={form.cronExpression} onChange={e => setField('cronExpression', e.target.value)} className="flex-1 px-3 py-2 rounded bg-slate-950 border border-slate-700 font-mono text-sm" />
-              <button type="button" onClick={previewCron} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">Preview</button>
+              <button type="button" onClick={previewCron} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">{t.configForm.preview}</button>
             </div>
-            {cronPreview.length > 0 && <ul className="text-xs text-slate-400 mt-2 space-y-1">{cronPreview.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+            {cronPreview.length > 0 && (
+              <div className="mt-2">
+                <div className="text-xs text-slate-500">{t.configForm.previewTimeZone}: {form.timeZoneId}</div>
+                <ul className="text-xs text-slate-400 mt-1 space-y-1">{cronPreview.map((x, i) => <li key={i}>{formatDateInTimeZone(x, form.timeZoneId)}</li>)}</ul>
+              </div>
+            )}
           </div>
           <div>
-            <label className="block text-sm text-slate-400 mb-1">Time zone (IANA)</label>
+            <label className="block text-sm text-slate-400 mb-1">{t.configForm.timeZone}</label>
             <input list="tz-list" value={form.timeZoneId} onChange={e => setField('timeZoneId', e.target.value)} className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700" />
             <datalist id="tz-list">{tzOptions.slice(0, 500).map(tz => <option key={tz} value={tz} />)}</datalist>
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.enabled} onChange={e => setField('enabled', e.target.checked)} /> Enabled</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.enabled} onChange={e => setField('enabled', e.target.checked)} /> {t.configForm.enabledLabel}</label>
       </section>
 
       <section className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold">Search test</h2>
-          <button type="button" onClick={testSearch} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">Run test search</button>
+          <h2 className="font-semibold">{t.configForm.searchTest}</h2>
+          <button type="button" onClick={testSearch} className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700">{t.configForm.runTestSearch}</button>
         </div>
         {searchResult && (
           <div className="space-y-2">
-            <div className={`text-sm ${searchResult.ok ? 'text-emerald-400' : 'text-amber-400'}`}>{searchResult.ok ? `Found ${searchResult.results.length} result(s) via ${searchResult.usedProvider}` : searchResult.error}</div>
+            <div className={`text-sm ${searchResult.ok ? 'text-emerald-400' : 'text-amber-400'}`}>{searchResult.ok ? t.configForm.foundResults(searchResult.results.length, searchResult.usedProvider || '—') : searchResult.error}</div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {searchResult.results.map((r, i) => (
                 <a key={i} href={r.fileUrl || '#'} target="_blank" className="bg-slate-950 border border-slate-800 rounded overflow-hidden block">
-                  {r.previewUrl ? <img src={r.previewUrl} alt="" className="w-full h-32 object-cover" /> : <div className="w-full h-32 flex items-center justify-center text-slate-500 text-xs">no preview</div>}
-                  <div className="p-2 text-xs text-slate-400 truncate">{r.providerKey} #{r.externalPostId} · {r.rating}</div>
+                  {r.previewUrl ? <img src={r.previewUrl} alt="" className="w-full h-32 object-cover" /> : <div className="w-full h-32 flex items-center justify-center text-slate-500 text-xs">{t.configForm.noPreview}</div>}
+                  <div className="p-2 text-xs text-slate-400 truncate">{r.providerKey} #{r.externalPostId} · {ratingLabel(r.rating)}</div>
                 </a>
               ))}
             </div>
@@ -263,8 +270,8 @@ export default function ConfigFormPage() {
       </section>
 
       <div className="flex gap-3">
-        <button disabled={save.isPending} onClick={() => { setError(null); save.mutate() }} className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50">{save.isPending ? 'Saving...' : 'Save'}</button>
-        <button onClick={() => nav('/configs')} className="px-4 py-2 rounded bg-slate-800 hover:bg-slate-700">Cancel</button>
+        <button disabled={save.isPending} onClick={() => { setError(null); save.mutate() }} className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50">{save.isPending ? t.configForm.saving : t.configForm.save}</button>
+        <button onClick={() => nav('/configs')} className="px-4 py-2 rounded bg-slate-800 hover:bg-slate-700">{t.configForm.cancel}</button>
       </div>
     </div>
   )
