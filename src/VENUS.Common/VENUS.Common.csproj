@@ -15,4 +15,9 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\localization\Messages.resx" Link="Localization\Messages.resx" />
+    <EmbeddedResource Include="..\..\localization\Messages.*.resx" Exclude="..\..\localization\Messages.template.resx" Link="Localization\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
